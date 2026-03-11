@@ -1,0 +1,9 @@
+-maximizar control del mapa
+-comprobar situaciones en las que se pueda matar a un rival (aunque sea con combinaciones de 2 o mas snakes propias)
+-encerrar una celda si se va perdiendo?
+-greedy (cuando gana) vs beam search (si pierde)?
+-rango de influencia/multiagente?
+
+maximizar control de mapa -> si esta dividido en 2, mover agentes a la frontera
+Smitsimax localizado (cuando sea necesario), BFS en general
+Si hay serpiente atrapada al inicio, puede que convenga "matar" la propia para sesgar al otro agente? (siempre que se pueda eliminar la otra luego)
