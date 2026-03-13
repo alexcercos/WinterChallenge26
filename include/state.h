@@ -14,7 +14,7 @@ constexpr int GRID_COLS = MAX_WIDTH + X_DISP*2;
 int WIDTH;
 int HEIGHT;
 int SNAKES_PER_PLAYER;
-int own_snakebots_id[MAX_PLAYER_SNAKES]; //To store player snake ids
+uint16_t own_snakebots_mask; //To store player snake ids
 
 //Grid, ignore too high in cells or out of bounds greater than X_DISP
 //Constant for all game, in cols for fall computations
@@ -53,7 +53,9 @@ void ReadSnakeIds()
 
     for (int i = 0; i < SNAKES_PER_PLAYER; i++)
     {
-        cin >> own_snakebots_id[i]; cin.ignore();
+        int id;
+        cin >> id; cin.ignore();
+        own_snakebots_mask |= (1U<<id);
     }
     
     for (int i = 0; i < SNAKES_PER_PLAYER; i++)
@@ -68,10 +70,170 @@ struct Snake
 {
     int16_t direction; //Up by default (0)
     int16_t min_w, max_w; //Bounds (for bitmask calculation)
+    int16_t min_h; //To review masks out of bounds
     deque<uint32_t> masks; //Deque to remove left or right (if 0)
     //Snake body, could be empty
     deque<pair<int16_t,int16_t>> body;
+
+    void ClearSnake();
+    void ProcessInputs(string body_str);
+    
+    void DropByOne(); //Drop snake body 1 cell
+    void CheckEmptyMask(int16_t tx);
+
+    void RemoveTail();
+    void AddHead(int16_t x, int16_t y);
+    void RemoveHead();
+    bool CheckKilled(); //Reset if less than 3
 };
+
+void Snake::ClearSnake()
+{
+    body.clear();
+    masks.clear();
+    max_w = -1;
+    min_w = GRID_COLS;
+    min_h = MAX_HEIGHT;
+}
+
+void Snake::ProcessInputs(string body_str)
+{
+    ClearSnake();
+
+    vector<pair<int16_t,int16_t>> parts;
+    stringstream ss(body_str);
+    string segment;
+
+    // Split
+    while (getline(ss, segment, ':'))
+    {
+        int x, y;
+        sscanf(segment.c_str(), "%d,%d", &x, &y);
+        parts.emplace_back(X_DISP + x, y);
+        min_w = (min_w > X_DISP+x) ? X_DISP + x : min_w;
+        max_w = (max_w < X_DISP+x) ? X_DISP + x : max_w;
+        min_h = (min_h > y) ? y : min_h;
+    }
+    min_w = max(min_w, int16_t(0));
+    max_w = min(max_w, int16_t(GRID_COLS-1));
+
+    //Initialize masks
+    for (int c=min_w; c<=max_w; c++)
+    {
+        masks.push_back(0U);
+    }
+
+    // Insert in reverse (tail first)
+    for (auto [x,y] : parts)
+    {
+        body.push_back({x,y}); //Head->Tail
+        if (x>=0 && x<GRID_COLS)
+            masks[x-min_w] |= (1U << y);
+    }
+}
+
+void Snake::DropByOne()
+{
+    //Drop mask
+    for (int c=min_w; c<=max_w; c++)
+    {
+        for (uint32_t &m : masks)
+            m <<= 1;
+    }
+    //Drop body segments
+    for (auto &seg : body)
+    {
+        seg.second++; // y+=1
+    }
+
+    if (min_h<0) //Add segments at 0
+    {
+        for (auto [x,y] : body)
+        {
+            if (y!=0) continue;
+            masks[x-min_w] |= 1U; //Add element 0
+        }
+    }
+    min_h++;
+}
+
+void Snake::CheckEmptyMask(int16_t tx)
+{
+    //Remove empty mask
+    if (masks[tx-min_w] == 0)
+    {
+        if (min_h<0)
+        {
+            for (auto [x,y] : body)
+            {
+                if (x==tx) return; //Not empty (OOB)
+            }
+        }
+        if (tx==min_w)
+        {
+            masks.pop_front();
+            min_w++;
+        }
+        else
+        {
+            assert(tx==max_w); //Should not be in middle
+            masks.pop_back();
+            max_w--;
+        }
+    }
+}
+
+void Snake::RemoveTail()
+{
+    auto [tx,ty] = body.back();
+    body.pop_back();
+    if (tx>=0 && tx<GRID_COLS)
+    {
+        masks[tx-min_w] &= (~(1U<<ty));
+        CheckEmptyMask(tx);
+    }
+}
+
+void Snake::AddHead(int16_t x, int16_t y)
+{
+    body.push_front({x,y});
+    if (x<min_w && x>=0)
+    {
+        min_w = x;
+        masks.push_front(0U);
+    }
+    if (x>max_w && x<GRID_COLS)
+    {
+        max_w = x;
+        masks.push_back(0U);
+    }
+    if (x>=0 && x<GRID_COLS)
+    {
+        masks[x-min_w] |= (1U<<y);
+    }
+}
+
+bool Snake::CheckKilled()
+{
+    if (body.size()<3)
+    {
+        ClearSnake();
+        return true;
+    }
+    return false;
+}
+
+void Snake::RemoveHead()
+{
+    auto [tx,ty] = body.front();
+    body.pop_front();
+
+    if (tx>=0 && tx<GRID_COLS)
+    {
+        masks[tx-min_w] &= (~(1U<<ty));
+        CheckEmptyMask(tx);
+    }
+}
 
 struct State
 {
@@ -86,31 +248,204 @@ struct State
     
     Snake snakes[MAX_PLAYER_SNAKES*2];
 
+    void UpdateScore(int snake_id, int16_t score_diff);
+    void UpdateScoreDropSnake(int snake_id);
+
     void SimulateTurn();
     void ReadTurnInputs();
     uint32_t HashState(); //For next turn identification (or simulation errors?)
 };
 
-void State::SimulateTurn()
+void State::UpdateScore(int snake_id, int16_t score_diff)
+{
+    if ((own_snakebots_mask&(1U<<snake_id))>0)
+    {
+        score += score_diff;
+        if (score_diff<0) losses -= score_diff;
+        assert(score>=0);
+        assert(losses>=0);
+    }
+    else //Rival
+    {
+        rival_score += score_diff;
+        if (score_diff<0) rival_losses -= score_diff;
+        assert(rival_score>=0);
+        assert(rival_losses>=0);
+    }
+}
+
+void State::UpdateScoreDropSnake(int snake_id)
+{
+    if ((own_snakebots_mask&(1U<<snake_id))>0)
+    {
+        score -= snakes[snake_id].body.size();
+        assert(score>=0);
+    }
+    else //Rival
+    {
+        rival_score -= snakes[snake_id].body.size();
+        assert(rival_score>=0);
+    }
+}
+
+void State::SimulateTurn() //TODO debug param? (for prints)
 {
     turn++;
     //Moves SHOULD be set on snakes directions
 
-    //TODO
+    uint16_t empty_snakes = 0;
 
     //Do moves
-    //-Add next head
+    pair<int16_t,int16_t> next_heads[snakes_per_player*2];
+    for (int i=0; i<snakes_per_player*2; i++)
+    {
+        if (snakes[i].body.empty())
+        {
+            empty_snakes |= (1U<<i);
+            continue;
+        }
+        auto [x,y] = snakes[i].body.front();
+        x+=DX[snakes[i].direction];
+        y+=DY[snakes[i].direction];
+        next_heads[i] = {x,y};
+    }
 
     //Do eats
-    //-Preserve or remove tail
-    //-Update power masks
+    set<pair<int16_t,int16_t>> eaten;
+    for (int i=0; i<snakes_per_player*2; i++)
+    {
+        if ((empty_snakes&(1U<<i))>0) continue;
+
+        auto [x,y] = next_heads[i];
+        if (((power_bitmask[x]>>y)&1U)==0)
+        {
+            snakes[i].RemoveTail();
+        }
+        else
+        {
+            eaten.insert({x,y});
+            UpdateScore(i, 1);
+        }
+    }
+    //Update power masks
+    for (auto [x,y] : eaten)
+    {
+        power_bitmask[x] &= (~(1U<<y));
+        powers_left--;
+    }
+
+    uint32_t solid_parts[GRID_COLS];
+    memcpy(solid_parts, grid_columns, sizeof(grid_columns));
+
+    //Add snake bodies (tail already removed)
+    for (int i=0; i<snakes_per_player*2; i++)
+    {
+        if ((empty_snakes&(1U<<i))>0) continue;
+
+        int16_t min_w = snakes[i].min_w;
+        for (int wx=snakes[i].min_w; wx<=snakes[i].max_w; wx++)
+        {
+            solid_parts[wx] |= snakes[i].masks[wx - min_w];
+        }
+    }
 
     //Do beheadings
-    //-Preserve or remove heads
-    //-Check snakes <3 parts
+    for (int i=0; i<snakes_per_player*2; i++)
+    {
+        if ((empty_snakes&(1U<<i))>0) continue;
+
+        auto [x,y] = next_heads[i];
+        if (((solid_parts[x]>>y)&1U)==0)
+        {
+            snakes[i].AddHead(x,y);
+        }
+        else //Remove head (check if >=3 after tail removed)
+        {
+            if (snakes[i].CheckKilled())
+            {
+                UpdateScore(i, -3);
+                empty_snakes |= (1U<<i);
+            }
+            else
+            {
+                UpdateScore(i, -1);
+            }
+        }
+    }
+    //Check head-head collisions
+    for (int i = 0; i < snakes_per_player*2; i++)
+    {
+        for (int j = 0; j < snakes_per_player*2; j++)
+        {
+            //Loops this way to avoid 3-way collision errors (double deletion)
+            if (next_heads[i] == next_heads[j])
+                snakes[i].RemoveHead();
+        }
+    }
+    
+    //Add power as solid objects (and remove snakes)
+    for (int x=0; x<GRID_COLS; x++)
+    {
+        solid_parts[x] = grid_columns[x] | power_bitmask[x];
+    }
 
     //Do falls
-    //-Update in order
+    uint16_t remaining_snakes = 0;
+    for (int i=0; i<snakes_per_player*2; i++)
+    {
+        if ((empty_snakes&(1U<<i))>0) continue;
+        remaining_snakes |= (1U<<i);
+    }
+    int current_fall = 1; //1 for no fall
+
+    while (remaining_snakes>0 && current_fall<HEIGHT)
+    {
+        bool found_support = false;
+        uint16_t check = remaining_snakes;
+        while (check>0) //Iterate
+        {
+            int s_i = __builtin_ctz(check);
+            check &= (check-1); // e.g. 1100 & 1011
+
+            int16_t min_w = snakes[s_i].min_w;
+            for (int w=min_w; w<=snakes[s_i].max_w; w++)
+            {
+                uint32_t supports = solid_parts[w] & (snakes[s_i].masks[w - min_w]<<1); //One extra for overlaps
+                if (supports>0)
+                {
+                    found_support = true;
+                    // Add snake masks
+                    for (int m=min_w; m<=snakes[s_i].max_w; m++)
+                    {
+                        solid_parts[w] |= snakes[s_i].masks[m - min_w];
+                    }
+                    remaining_snakes &= (~(1U<<s_i));
+                    break;
+                }
+            }
+        }
+        if (!found_support)
+        {
+            current_fall++;
+            //Drop snakes
+            uint16_t check = remaining_snakes;
+            while (check>0) //Iterate
+            {
+                int s_i = __builtin_ctz(check);
+                check &= (check-1);
+                snakes[s_i].DropByOne();
+            }
+        }
+    }
+    //Remove out of bounds snakes (remaining)
+    while (remaining_snakes>0) //Iterate
+    {
+        int s_i = __builtin_ctz(remaining_snakes);
+        remaining_snakes &= (remaining_snakes-1);
+        
+        UpdateScoreDropSnake(s_i);
+        snakes[s_i].ClearSnake();
+    }
 }
 
 void State::ReadTurnInputs()
@@ -127,15 +462,9 @@ void State::ReadTurnInputs()
     }
     int snakebot_count;
     cin >> snakebot_count; cin.ignore();
-    
-    //Clear snakes before reading turn
-    for (int i = 0; i < MAX_PLAYER_SNAKES*2; i++)
-    {
-        snakes[i].body.clear();
-        snakes[i].masks.clear();
-        snakes[i].min_w = GRID_COLS;
-        snakes[i].max_w = -1;
-    }
+
+    score = 0;
+    rival_score = 0;
 
     for (int i = 0; i < snakebot_count; i++)
     {
@@ -143,39 +472,10 @@ void State::ReadTurnInputs()
         string body;
         cin >> s_i >> body; cin.ignore();
 
-        vector<pair<int16_t,int16_t>> parts;
-        stringstream ss(body);
-        string segment;
+        snakes[s_i].ProcessInputs(body);
 
-        int16_t min_w = -1;
-        int16_t max_w = GRID_COLS;
-
-        // Split
-        while (getline(ss, segment, ':'))
-        {
-            int x, y;
-            sscanf(segment.c_str(), "%d,%d", &x, &y);
-            parts.emplace_back(X_DISP + x, y);
-            min_w = (min_w > X_DISP+x) ? X_DISP + x : min_w;
-            max_w = (max_w < X_DISP+x) ? X_DISP + x : max_w;
-        }
-        snakes[s_i].min_w = min_w;
-        snakes[s_i].max_w = max_w;
-
-        //Initialize masks
-        for (int c=min_w; c<=max_w; c++)
-        {
-            snakes[s_i].masks.push_back(0U);
-        }
-
-        // Insert in reverse (tail first)
-        for (int j = parts.size() - 1; j >= 0; j--)
-        {
-            auto [x,y] = parts[j];
-            snakes[s_i].body.push_back(parts[j]);
-            //Displaced 1 already to search support
-            snakes[s_i].masks[x-min_w] |= (1U << (y+1)); 
-        }
+        //Add scores
+        UpdateScore(s_i, snakes[s_i].body.size());
     }
 }
 
