@@ -3,6 +3,8 @@
 
 using namespace std;
 
+#include "time.h" //Turn initialization
+
 constexpr int MAX_PLAYER_SNAKES = 4;
 constexpr int MAX_WIDTH = 45; //Can go out of bounds though
 constexpr int MAX_HEIGHT = 30;
@@ -14,7 +16,7 @@ constexpr int GRID_COLS = MAX_WIDTH + X_DISP*2;
 int WIDTH;
 int HEIGHT;
 int SNAKES_PER_PLAYER;
-uint16_t own_snakebots_mask; //To store player snake ids
+uint16_t own_snakebots_mask = 0; //To store player snake ids
 
 //Grid, ignore too high in cells or out of bounds greater than X_DISP
 //Constant for all game, in cols for fall computations
@@ -34,6 +36,7 @@ void ReadGrid()
 {
     int my_id;
     cin >> my_id >> WIDTH >> HEIGHT; cin.ignore();
+    turn_start = T_NOW;
 
     for (int i = 0; i < HEIGHT; i++)
     {
@@ -70,6 +73,8 @@ void ReadSnakeIds()
 struct Snake
 {
     int16_t direction; //Up by default (0)
+    int16_t last_direction;
+
     int16_t min_w, max_w; //Bounds (for bitmask calculation)
     int16_t min_h; //To review masks out of bounds
     deque<uint32_t> masks; //Deque to remove left or right (if 0)
@@ -229,6 +234,7 @@ void Snake::RemoveHead()
 {
     auto [hx,hy] = body.front();
     body.pop_front();
+    direction = last_direction; //Keep last facing dir
 
     if (hx>=1 && hx<GRID_COLS-1 && hy>=0 && hy<MAX_HEIGHT)
     {
@@ -243,7 +249,6 @@ struct State
     int16_t powers_left;
 
     int16_t turn;
-    int16_t snakes_per_player;
     
     int16_t score, rival_score;
     int16_t losses, rival_losses;
@@ -254,7 +259,7 @@ struct State
     void UpdateScoreDropSnake(int snake_id);
 
     void SimulateTurn();
-    void ReadTurnInputs();
+    void ReadTurnInputs(bool set_time=true);
     uint32_t HashState(); //For next turn identification (or simulation errors?)
 };
 
@@ -298,8 +303,8 @@ void State::SimulateTurn() //TODO debug param? (for prints)
     uint16_t empty_snakes = 0;
 
     //Do moves
-    pair<int16_t,int16_t> next_heads[snakes_per_player*2];
-    for (int i=0; i<snakes_per_player*2; i++)
+    pair<int16_t,int16_t> next_heads[SNAKES_PER_PLAYER*2];
+    for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
     {
         if (snakes[i].body.empty())
         {
@@ -314,7 +319,7 @@ void State::SimulateTurn() //TODO debug param? (for prints)
 
     //Do eats
     set<pair<int16_t,int16_t>> eaten;
-    for (int i=0; i<snakes_per_player*2; i++)
+    for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
     {
         if ((empty_snakes&(1U<<i))>0) continue;
 
@@ -341,7 +346,7 @@ void State::SimulateTurn() //TODO debug param? (for prints)
     memcpy(solid_parts, grid_columns, sizeof(grid_columns));
 
     //Add snake bodies (tail already removed)
-    for (int i=0; i<snakes_per_player*2; i++)
+    for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
     {
         if ((empty_snakes&(1U<<i))>0) continue;
 
@@ -355,7 +360,7 @@ void State::SimulateTurn() //TODO debug param? (for prints)
     //Do beheadings
     uint32_t collided_snakes = 0;
 
-    for (int i=0; i<snakes_per_player*2; i++)
+    for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
     {
         if ((empty_snakes&(1U<<i))>0) continue;
 
@@ -367,6 +372,7 @@ void State::SimulateTurn() //TODO debug param? (for prints)
         else //Remove head (check if >=3 after tail removed)
         {
             collided_snakes |= (1U << i); //Wall collision
+            snakes[i].direction = snakes[i].last_direction; //Keep same facing
 
             if (snakes[i].CheckKilled())
             {
@@ -380,11 +386,11 @@ void State::SimulateTurn() //TODO debug param? (for prints)
         }
     }
     //Check head-head collisions
-    for (int i = 0; i < snakes_per_player*2-1; i++)
+    for (int i = 0; i < SNAKES_PER_PLAYER*2-1; i++)
     {
         if (snakes[i].body.empty()) continue;
 
-        for (int j = i+1; j < snakes_per_player*2; j++)
+        for (int j = i+1; j < SNAKES_PER_PLAYER*2; j++)
         {
             if (snakes[j].body.empty()) continue;
 
@@ -417,6 +423,9 @@ void State::SimulateTurn() //TODO debug param? (for prints)
             }
         }
     }
+    //Set new direction
+    for (int i = 0; i < SNAKES_PER_PLAYER*2; i++)
+        snakes[i].last_direction = snakes[i].direction;
     
     //Add power as solid objects (and remove snakes)
     for (int x=0; x<GRID_COLS; x++)
@@ -426,7 +435,7 @@ void State::SimulateTurn() //TODO debug param? (for prints)
 
     //Do falls
     uint16_t remaining_snakes = 0;
-    for (int i=0; i<snakes_per_player*2; i++)
+    for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
     {
         if ((empty_snakes&(1U<<i))>0) continue;
         remaining_snakes |= (1U<<i);
@@ -483,11 +492,12 @@ void State::SimulateTurn() //TODO debug param? (for prints)
     }
 }
 
-void State::ReadTurnInputs()
+void State::ReadTurnInputs(bool set_time /*=true*/)
 {
-    memset(power_bitmask, 0, sizeof(power_bitmask));
-
     cin >> powers_left; cin.ignore();
+    turn_start = T_NOW;
+    
+    memset(power_bitmask, 0, sizeof(power_bitmask));
     
     for (int i = 0; i < powers_left; i++)
     {
