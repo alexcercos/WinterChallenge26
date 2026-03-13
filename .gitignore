@@ -184,3 +184,4 @@ cython_debug/
 WinterChallenge2026-Exotec/
 *.exe
 /cgarena
+merge_code.py
