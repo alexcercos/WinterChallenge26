@@ -35,7 +35,7 @@ constexpr int ALLOWED_MOVES[4][3] = {
 
 constexpr int DX[] = {0, 0, -1, 1};
 constexpr int DY[] = {-1, 1, 0, 0};
-constexpr string DNAME[] = {"UP","DOWN","LEFT","RIGHT"};
+const string DNAME[] = {"UP","DOWN","LEFT","RIGHT"};
 
 void ReadGrid()
 {

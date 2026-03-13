@@ -61,9 +61,9 @@ void ExecuteActions()
             }
         }
         current_state.snakes[s_i].direction = best_move;
-        command_str += ";" + s_i;
+        command_str += ";" + to_string(s_i);
         command_str += " " + DNAME[best_move];
-        //Could add message here
+        //TODO add message here (score)
     }
     current_state.SimulateTurn();
     cout << command_str << endl;
@@ -248,7 +248,7 @@ int main()
     seed = time(NULL);
     map<uint32_t,State> next_states;
     GenerateNextStates(current_state, next_states);
-    cerr<<"Next states: "<<next_states.size();
+    cerr<<"Next states: "<<next_states.size()<<endl;
 
     for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
         root_nodes[i] = i;
@@ -264,7 +264,7 @@ int main()
         SmitsimaxRollout(current_state);
         iterations++;
 
-        if (node_index>=TOTAL_NODES-10) break; //Prevent error (implement reuse nodes)
+        // if (node_index>=TOTAL_NODES-10) break; //Prevent error (implement reuse nodes)
     }
 
     ExecuteActions();
@@ -287,13 +287,14 @@ int main()
 
 
         GenerateNextStates(current_state, next_states);
-        cerr<<"Next states: "<<next_states.size();
+        cerr<<"Next states: "<<next_states.size()<<endl;
 
         iterations = 0;
         while (T_DURATION(turn_start, T_NOW) < LIMIT_TURN_MCS)
         {
             SmitsimaxRollout(current_state);
-            if (node_index>=TOTAL_NODES-10) break; //Prevent error (implement reuse nodes)
+            iterations++;
+            // if (node_index>=TOTAL_NODES-10) break; //Prevent error (implement reuse nodes)
         }
         cerr<<"It.: "<<iterations<<" "<<T_DURATION(turn_start, T_NOW)<<" mcs Nodes: "<<node_index<<endl;
 
