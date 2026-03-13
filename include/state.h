@@ -24,6 +24,7 @@ constexpr int D_UP = 0;
 constexpr int D_DOWN = 1;
 constexpr int D_LEFT = 2;
 constexpr int D_RIGHT = 3;
+constexpr uint32_t ALLOWED_MOVES = 0b1011'0111'1110'1101; //4 bits for each move (D->U = bit 4*1(U)+0(D))
 
 constexpr int DX[] = {0, 0, -1, 1};
 constexpr int DY[] = {-1, 1, 0, 0};
@@ -114,8 +115,9 @@ void Snake::ProcessInputs(string body_str)
         max_w = (max_w < X_DISP+x) ? X_DISP + x : max_w;
         min_h = (min_h > y) ? y : min_h;
     }
-    min_w = max(min_w, int16_t(0));
-    max_w = min(max_w, int16_t(GRID_COLS-1));
+    // AVOID CHECKING BORDER (has clamped values)
+    min_w = max(min_w, int16_t(1));
+    max_w = min(max_w, int16_t(GRID_COLS-2));
 
     //Initialize masks
     for (int c=min_w; c<=max_w; c++)
@@ -126,8 +128,9 @@ void Snake::ProcessInputs(string body_str)
     // Insert in reverse (tail first)
     for (auto [x,y] : parts)
     {
-        body.push_back({x,y}); //Head->Tail
-        if (x>=0 && x<GRID_COLS)
+        //Clamp values OOB
+        body.push_back({clamp(x, int16_t(0), int16_t(GRID_COLS-1)),y}); //Head->Tail
+        if (x>=1 && x<GRID_COLS-1 && y>=0 && y<MAX_HEIGHT)
             masks[x-min_w] |= (1U << y);
     }
 }
@@ -135,11 +138,9 @@ void Snake::ProcessInputs(string body_str)
 void Snake::DropByOne()
 {
     //Drop mask
-    for (int c=min_w; c<=max_w; c++)
-    {
-        for (uint32_t &m : masks)
-            m <<= 1;
-    }
+    for (uint32_t &m : masks)
+        m <<= 1;
+    
     //Drop body segments
     for (auto &seg : body)
     {
@@ -151,6 +152,7 @@ void Snake::DropByOne()
         for (auto [x,y] : body)
         {
             if (y!=0) continue;
+            if (x<min_w || x>max_w) continue;
             masks[x-min_w] |= 1U; //Add element 0
         }
     }
@@ -187,7 +189,7 @@ void Snake::RemoveTail()
 {
     auto [tx,ty] = body.back();
     body.pop_back();
-    if (tx>=0 && tx<GRID_COLS)
+    if (tx>=1 && tx<GRID_COLS-1 && ty>=0 && ty<MAX_HEIGHT)
     {
         masks[tx-min_w] &= (~(1U<<ty));
         CheckEmptyMask(tx);
@@ -197,17 +199,17 @@ void Snake::RemoveTail()
 void Snake::AddHead(int16_t x, int16_t y)
 {
     body.push_front({x,y});
-    if (x<min_w && x>=0)
+    if (x<min_w && x>=1)
     {
         min_w = x;
         masks.push_front(0U);
     }
-    if (x>max_w && x<GRID_COLS)
+    if (x>max_w && x<GRID_COLS-1)
     {
         max_w = x;
         masks.push_back(0U);
     }
-    if (x>=0 && x<GRID_COLS)
+    if (x>=1 && x<GRID_COLS-1 && y>=0 && y<MAX_HEIGHT)
     {
         masks[x-min_w] |= (1U<<y);
     }
@@ -225,13 +227,13 @@ bool Snake::CheckKilled()
 
 void Snake::RemoveHead()
 {
-    auto [tx,ty] = body.front();
+    auto [hx,hy] = body.front();
     body.pop_front();
 
-    if (tx>=0 && tx<GRID_COLS)
+    if (hx>=1 && hx<GRID_COLS-1 && hy>=0 && hy<MAX_HEIGHT)
     {
-        masks[tx-min_w] &= (~(1U<<ty));
-        CheckEmptyMask(tx);
+        masks[hx-min_w] &= (~(1U<<hy));
+        CheckEmptyMask(hx);
     }
 }
 
@@ -307,7 +309,7 @@ void State::SimulateTurn() //TODO debug param? (for prints)
         auto [x,y] = snakes[i].body.front();
         x+=DX[snakes[i].direction];
         y+=DY[snakes[i].direction];
-        next_heads[i] = {x,y};
+        next_heads[i] = {clamp(x, int16_t(0), int16_t(GRID_COLS-1)),y};
     }
 
     //Do eats
@@ -317,7 +319,8 @@ void State::SimulateTurn() //TODO debug param? (for prints)
         if ((empty_snakes&(1U<<i))>0) continue;
 
         auto [x,y] = next_heads[i];
-        if (((power_bitmask[x]>>y)&1U)==0)
+        if (y>=MAX_HEIGHT || y<0 || 
+            ((power_bitmask[x]>>y)&1U)==0)
         {
             snakes[i].RemoveTail();
         }
@@ -350,17 +353,21 @@ void State::SimulateTurn() //TODO debug param? (for prints)
     }
 
     //Do beheadings
+    uint32_t collided_snakes = 0;
+
     for (int i=0; i<snakes_per_player*2; i++)
     {
         if ((empty_snakes&(1U<<i))>0) continue;
 
         auto [x,y] = next_heads[i];
-        if (((solid_parts[x]>>y)&1U)==0)
+        if (y>=MAX_HEIGHT || y<0 || ((solid_parts[x]>>y)&1U)==0)
         {
             snakes[i].AddHead(x,y);
         }
         else //Remove head (check if >=3 after tail removed)
         {
+            collided_snakes |= (1U << i); //Wall collision
+
             if (snakes[i].CheckKilled())
             {
                 UpdateScore(i, -3);
@@ -373,13 +380,41 @@ void State::SimulateTurn() //TODO debug param? (for prints)
         }
     }
     //Check head-head collisions
-    for (int i = 0; i < snakes_per_player*2; i++)
+    for (int i = 0; i < snakes_per_player*2-1; i++)
     {
-        for (int j = 0; j < snakes_per_player*2; j++)
+        if (snakes[i].body.empty()) continue;
+
+        for (int j = i+1; j < snakes_per_player*2; j++)
         {
+            if (snakes[j].body.empty()) continue;
+
             //Loops this way to avoid 3-way collision errors (double deletion)
             if (next_heads[i] == next_heads[j])
-                snakes[i].RemoveHead();
+            {
+                if ((collided_snakes&(1U << i))==0)
+                {
+                    snakes[i].RemoveHead();
+                    if (snakes[i].CheckKilled())
+                    {
+                        UpdateScore(i, -3);
+                        empty_snakes |= (1U<<i);
+                    }
+                    else UpdateScore(i, -1);
+                }
+                if ((collided_snakes&(1U << j))==0)
+                {
+                    snakes[j].RemoveHead();
+                    if (snakes[j].CheckKilled())
+                    {
+                        UpdateScore(j, -3);
+                        empty_snakes |= (1U<<j);
+                    }
+                    else UpdateScore(j, -1);
+                }
+
+                collided_snakes |= (1U << i);
+                collided_snakes |= (1U << j);
+            }
         }
     }
     
@@ -417,7 +452,7 @@ void State::SimulateTurn() //TODO debug param? (for prints)
                     // Add snake masks
                     for (int m=min_w; m<=snakes[s_i].max_w; m++)
                     {
-                        solid_parts[w] |= snakes[s_i].masks[m - min_w];
+                        solid_parts[m] |= snakes[s_i].masks[m - min_w];
                     }
                     remaining_snakes &= (~(1U<<s_i));
                     break;
@@ -466,6 +501,12 @@ void State::ReadTurnInputs()
     score = 0;
     rival_score = 0;
 
+    //Clear snakes just in case
+    for (int i = 0; i < MAX_PLAYER_SNAKES*2; i++)
+    {
+        snakes[i].ClearSnake();
+    }
+
     for (int i = 0; i < snakebot_count; i++)
     {
         int s_i;
@@ -506,4 +547,6 @@ uint32_t State::HashState()
             hash *= FNV_PRIME;
         }
     }
+
+    return hash;
 }
