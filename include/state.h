@@ -83,6 +83,7 @@ struct Snake
     int16_t min_w, max_w; //Bounds (for bitmask calculation)
     int16_t min_h; //To review masks out of bounds
     deque<uint32_t> masks; //Deque to remove left or right (if 0)
+    bool alive = true;
     //Snake body, could be empty
     deque<pair<int16_t,int16_t>> body;
 
@@ -105,12 +106,17 @@ void Snake::ClearSnake()
     max_w = -1;
     min_w = GRID_COLS;
     min_h = MAX_HEIGHT;
+    alive = false;
 }
 
 void Snake::ProcessInputs(string body_str)
 {
-    ClearSnake();
-
+    //Should be empty
+    assert(!alive);
+    assert(body.empty());
+    assert(masks.empty());
+    alive = true; //Set alive
+    
     vector<pair<int16_t,int16_t>> parts;
     stringstream ss(body_str);
     string segment;
@@ -257,16 +263,34 @@ struct State
     
     int16_t score, rival_score;
     int16_t losses, rival_losses;
+    int16_t snakes_left, rival_snakes_left;
     
     Snake snakes[MAX_PLAYER_SNAKES*2];
 
+    void RemoveSnake(int snake_id);
     void UpdateScore(int snake_id, int16_t score_diff);
     void UpdateScoreDropSnake(int snake_id);
 
     void SimulateTurn();
     void ReadTurnInputs(bool set_time=true);
     uint32_t HashState(); //For next turn identification (or simulation errors?)
+
+    bool IsTerminal();
 };
+
+void State::RemoveSnake(int snake_id)
+{
+    if ((own_snakebots_mask&(1U<<snake_id))>0)
+    {
+        snakes_left--;
+        assert(snakes_left>=0);
+    }
+    else
+    {
+        rival_snakes_left--;
+        assert(rival_snakes_left>=0);
+    }
+}
 
 void State::UpdateScore(int snake_id, int16_t score_diff)
 {
@@ -497,6 +521,11 @@ void State::SimulateTurn() //TODO debug param? (for prints)
     }
 }
 
+bool State::IsTerminal()
+{
+    return rival_snakes_left==0 || snakes_left==0 || powers_left==0 || turn >= MAX_TURNS;
+}
+
 void State::ReadTurnInputs(bool set_time /*=true*/)
 {
     cin >> powers_left; cin.ignore();
@@ -522,11 +551,19 @@ void State::ReadTurnInputs(bool set_time /*=true*/)
         snakes[i].ClearSnake();
     }
 
+    snakes_left = 0;
+    rival_snakes_left = 0;
+
     for (int i = 0; i < snakebot_count; i++)
     {
         int s_i;
         string body;
         cin >> s_i >> body; cin.ignore();
+
+        if ((own_snakebots_mask&(1U<<s_i))>0)
+            snakes_left++;
+        else
+            rival_snakes_left++;
 
         snakes[s_i].ProcessInputs(body);
 
