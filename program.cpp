@@ -85,7 +85,7 @@ void ExecuteActions()
         }
         
         //Append best move
-        uint32_t first_node = sm_nodes[root_nodes[snk_to_move]].first_child;
+        uint32_t first_node = sm_nodes[root_nodes[s_i]].first_child;
         float best_score = -FLT_MAX;
         int16_t best_move = 0;
         cerr<<"Snake "<<s_i<<":"<<endl;
@@ -123,7 +123,7 @@ void UpdateNode(int node, float score)
 uint32_t UCBSelect(int last_move, Node &parent)
 {
     uint32_t best_move = ALLOWED_MOVES[last_move][0];
-    float best_ucb = 0.0f;
+    float best_ucb = -FLT_MAX;
 
     for (int m=0; m<3; m++)
     {
