@@ -17,7 +17,7 @@ constexpr int RandomRollout_Turns = 10;
 constexpr int NOISY_ROLLOUT_PCT = 10;
 constexpr int NOISY_UCB_CHANCE = 5;
 constexpr float TERMINAL_SCORE = 100.0;
-constexpr float SNAKE_SCORE_WEIGHT = 0.6f;
+constexpr float SNAKE_SCORE_WEIGHT = 0.2f;
 
 #include "include/lookup.h"
 #include "include/random.h"
@@ -230,8 +230,8 @@ float RecursiveRollout(State &st, const vector<pair<int,int>> &nodes)
 
     if (st.IsTerminal())
     {
-        if (curr_score>0) score = TERMINAL_SCORE;
-        else if (curr_score<0) score = -TERMINAL_SCORE;
+        if (curr_score>0) score += TERMINAL_SCORE;
+        else if (curr_score<0) score -= TERMINAL_SCORE;
 
         //Update next nodes
         for (auto[snake_i, node_i] : next_nodes)
@@ -299,75 +299,6 @@ bool FindOpponentMoves(State &st, int snake_idx, uint64_t target_hash)
             return true; 
     }
 
-    return false;
-}
-
-bool DeduceNextState(State &st, const State &new_state)
-{
-    uint64_t t_hash = new_state.HashState();
-
-    State test_st = st;
-    for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
-    {
-        if (!new_state.snakes[i].alive) continue;
-        auto [x1,y1] = new_state.snakes[i].body[1];
-        auto [xh,yh] = new_state.snakes[i].body[0];
-
-        if (x1<xh) test_st.snakes[i].direction = D_RIGHT;
-        else if (x1>xh) test_st.snakes[i].direction = D_LEFT;
-        else if (y1<yh) test_st.snakes[i].direction = D_DOWN;
-        else test_st.snakes[i].direction = D_UP;
-    }
-    test_st.SimulateTurn<false>();
-
-    uint64_t new_hash = test_st.HashState();
-
-    if (t_hash == new_hash)
-    {
-        st = test_st;
-        return true;
-    }
-    else
-    {
-        cerr<<"Non equal:"<<endl;
-        //Print states
-        for (int x=X_DISP; x<X_DISP+WIDTH; x++)
-        {
-            if (test_st.power_bitmask[x] != new_state.power_bitmask[x])
-            {
-                cerr<<"Power at "<<(x-X_DISP)<<hex<<": "<<test_st.power_bitmask[x]
-                    << "!="<< new_state.power_bitmask[x]<<dec<<endl;
-            }
-        }
-        cerr<<"Snakes: "<<endl;
-        for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
-        {
-            if (test_st.snakes[i].alive)
-            {
-                cerr<<"T ID "<<i<<": ";
-                for (auto &[x, y] : test_st.snakes[i].body)
-                    cerr<<"("<<x-X_DISP<<","<<y-Y_DISP<<") ";
-                cerr<<endl;
-            }
-            if (new_state.snakes[i].alive)
-            {
-                cerr<<"N ID "<<i<<": ";
-                for (auto &[x, y] : new_state.snakes[i].body)
-                    cerr<<"("<<x-X_DISP<<","<<y-Y_DISP<<") ";
-                cerr<<endl;
-            }
-        }
-    }
-
-    // Start recursion from the first opponent snake
-    if (FindOpponentMoves(st, SNAKES_PER_PLAYER, t_hash))
-    {
-        st.SimulateTurn<false>();
-        return true;
-    }
-
-    cerr << "WARN: State deduction failed!" << endl;
-    st = new_state;
     return false;
 }
 
