@@ -11,8 +11,11 @@ using namespace std::chrono;
 constexpr int TOTAL_NODES = 50'000'000;
 
 constexpr float UCB_exp = 2.0f;
-constexpr float RandomRollout_Weight = 0.5f;
+constexpr float RandomRollout_Weight = 0.3f;
 constexpr int RandomRollout_Turns = 10;
+
+constexpr int NOISY_ROLLOUT_PCT = 10;
+constexpr int NOISY_UCB_CHANCE = 5;
 
 #include "include/lookup.h"
 #include "include/random.h"
@@ -147,6 +150,18 @@ uint32_t UCBSelect(int last_move, Node &parent)
     return best_move;
 }
 
+uint32_t NoisyUCBSelect(int last_move, Node &parent)
+{
+    // Occasional random move to "uncouple" and explore
+    if (randMod(100)<NOISY_UCB_CHANCE)
+    {
+        return ALLOWED_MOVES[last_move][randMod(3)];
+    }
+    
+    // Otherwise, do standard UCB
+    return UCBSelect(last_move, parent);
+}
+
 int16_t CalculateScoreDiff(State &st)
 {
     int16_t score = st.score - st.rival_score;
@@ -178,6 +193,7 @@ float RandomRollout(State &st)
 }
 
 //vector of {snake_id, node}
+template<bool noisy_ucb>
 float RecursiveRollout(State &st, const vector<pair<int,int>> &nodes)
 {
     float score = 0.0f;
@@ -195,7 +211,9 @@ float RecursiveRollout(State &st, const vector<pair<int,int>> &nodes)
             node_index+=4;
             expanded = true;
         }
-        uint32_t move = UCBSelect(st.snakes[snake_i].direction, sm_nodes[node_i]);
+        uint32_t move;
+        if (noisy_ucb) move = NoisyUCBSelect(st.snakes[snake_i].direction, sm_nodes[node_i]);
+        else move = UCBSelect(st.snakes[snake_i].direction, sm_nodes[node_i]);
         uint32_t next_i = sm_nodes[node_i].first_child + move;
 
         st.snakes[snake_i].direction = int16_t(move);
@@ -206,13 +224,13 @@ float RecursiveRollout(State &st, const vector<pair<int,int>> &nodes)
     st.SimulateTurn<false>();
     float curr_score = CalculateScoreDiff(st);
 
-    if (st.IsTerminal()) score = curr_score;
+    if (st.IsTerminal()) score = curr_score*1.5; //Increase weight of terminals
     else if (expanded)
     {
         score = RandomRollout(st)* RandomRollout_Weight;
         score += curr_score * (1.0f - RandomRollout_Weight);
     }
-    else score = RecursiveRollout(st, next_nodes);
+    else score = RecursiveRollout<noisy_ucb>(st, next_nodes);
     
     //Check own or rival snake for score
     for (auto[snake_i, node_i] : nodes)
@@ -235,7 +253,11 @@ void SmitsimaxRollout(State st)
         nodes.push_back({i, root_nodes[i]});
     }
 
-    RecursiveRollout(st, nodes);
+    if (randMod(100)<10) //Noisy rollout (decouple)
+        RecursiveRollout<true>(st, nodes);
+    else //Standard rollout
+        RecursiveRollout<false>(st, nodes);
+    
 }
 
 
@@ -344,6 +366,11 @@ void ResetRoots() //Should not occur
         root_nodes[i] = -1; //Mark unused
 }
 
+void SetNewRoots()
+{
+    //TODO
+}
+
 int main()
 {
     ReadGrid(); //timer start
@@ -365,8 +392,6 @@ int main()
     {
         SmitsimaxRollout(current_state);
         iterations++;
-
-        if (node_index>=TOTAL_NODES-10) break; //Prevent error (implement reuse nodes)
     }
 
     ExecuteActions();
@@ -376,10 +401,10 @@ int main()
     {
         State next_state = current_state;
         next_state.ReadTurnInputs();
-        if (DeduceNextState(current_state, next_state))
+        if (!DeduceNextState(current_state, next_state))
         {
-            //TODO set new roots -> reuse from tree
-            ResetRoots();
+            SetNewRoots();
+            ResetRoots(); //TODO remove
         }
         else
         {
@@ -392,7 +417,6 @@ int main()
         {
             SmitsimaxRollout(current_state);
             iterations++;
-            if (node_index>=TOTAL_NODES-10) break; //Prevent error (implement reuse nodes)
         }
         cerr<<"It.: "<<iterations<<" "<<T_DURATION(turn_start, T_NOW)<<" mcs Nodes: "<<node_index<<endl;
 
