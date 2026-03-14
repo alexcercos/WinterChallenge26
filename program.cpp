@@ -34,7 +34,7 @@ Node sm_nodes[TOTAL_NODES];
 uint32_t node_index;
 
 State current_state;
-int root_nodes[MAX_PLAYER_SNAKES*2];
+uint32_t root_nodes[MAX_PLAYER_SNAKES*2];
 
 void ExecuteActions()
 {
@@ -302,7 +302,7 @@ bool DeduceNextState(State &st, const State &new_state)
         else if (y1<yh) test_st.snakes[i].direction = D_DOWN;
         else test_st.snakes[i].direction = D_UP;
     }
-    test_st.SimulateTurn<true>();
+    test_st.SimulateTurn<false>();
 
     uint64_t new_hash = test_st.HashState();
 
@@ -351,7 +351,7 @@ bool DeduceNextState(State &st, const State &new_state)
     }
 
     cerr << "WARN: State deduction failed!" << endl;
-    st = new_state; 
+    st = new_state;
     return false;
 }
 
@@ -366,9 +366,17 @@ void ResetRoots() //Should not occur
         root_nodes[i] = -1; //Mark unused
 }
 
-void SetNewRoots()
+void SetNewRoots(const State &st)
 {
-    //TODO
+    for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
+    {
+        if (!st.snakes[i].alive) continue;
+
+        uint32_t old_root = root_nodes[i];
+        uint32_t move = st.snakes[i].last_direction;
+
+        root_nodes[i] = sm_nodes[old_root].first_child + move;
+    }
 }
 
 int main()
@@ -379,12 +387,9 @@ int main()
 
     // seed = time(NULL);
 
-    for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
+    for (uint32_t i=0; i<SNAKES_PER_PLAYER*2; i++)
         root_nodes[i] = i;
-    
     node_index = SNAKES_PER_PLAYER*2;
-    for (int i=SNAKES_PER_PLAYER*2; i<MAX_PLAYER_SNAKES*2; i++)
-        root_nodes[i] = -1; //Mark unused
 
     //Could use half time to decide and other half to compute with selected moves only?
     int32_t iterations = 0;
@@ -401,10 +406,9 @@ int main()
     {
         State next_state = current_state;
         next_state.ReadTurnInputs();
-        if (!DeduceNextState(current_state, next_state))
+        if (DeduceNextState(current_state, next_state))
         {
-            SetNewRoots();
-            ResetRoots(); //TODO remove
+            SetNewRoots(current_state);
         }
         else
         {
