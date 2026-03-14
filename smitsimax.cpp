@@ -277,31 +277,6 @@ void SmitsimaxRollout(State st)
 }
 
 
-bool FindOpponentMoves(State &st, int snake_idx, uint64_t target_hash)
-{
-    // Base case: all opponent snakes have been assigned a move
-    if (snake_idx == SNAKES_PER_PLAYER * 2)
-    {
-        State test_st = st;
-        test_st.SimulateTurn<false>();
-        return test_st.HashState() == target_hash;
-    }
-
-    if (!st.snakes[snake_idx].alive)
-        return FindOpponentMoves(st, snake_idx + 1, target_hash);
-
-    // Try all 3 valid moves for this opponent snake
-    for (int m = 0; m < 3; m++)
-    {
-        st.snakes[snake_idx].direction = ALLOWED_MOVES[st.snakes[snake_idx].last_direction][m];
-        
-        if (FindOpponentMoves(st, snake_idx + 1, target_hash))
-            return true; 
-    }
-
-    return false;
-}
-
 void ResetRoots() //Should not occur
 {
     // memset(sm_nodes, 0, sizeof(Node) * node_index);
