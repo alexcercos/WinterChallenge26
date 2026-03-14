@@ -1060,7 +1060,7 @@ int main()
     {
         State next_state = current_state;
         next_state.ReadTurnInputs();
-        if (!DeduceNextState(current_state, next_state))
+        if (DeduceNextState(current_state, next_state))
         {
             SetNewRoots();
             ResetRoots(); //TODO remove

@@ -16,6 +16,8 @@ constexpr int RandomRollout_Turns = 10;
 
 constexpr int NOISY_ROLLOUT_PCT = 10;
 constexpr int NOISY_UCB_CHANCE = 5;
+constexpr float TERMINAL_SCORE = 100.0;
+constexpr float SNAKE_SCORE_WEIGHT = 0.6f;
 
 #include "include/lookup.h"
 #include "include/random.h"
@@ -118,6 +120,7 @@ void ExecuteActions()
 
 void UpdateNode(int node, float score)
 {
+    //Limited to account for more recent updates
     sm_nodes[node].score = (sm_nodes[node].score * sm_nodes[node].visits + score) / float(sm_nodes[node].visits + 1);
     sm_nodes[node].visits++;
 }
@@ -162,8 +165,9 @@ uint32_t NoisyUCBSelect(int last_move, Node &parent)
     return UCBSelect(last_move, parent);
 }
 
-int16_t CalculateScoreDiff(State &st)
+float CalculateScoreDiff(State &st)
 {
+    //TODO more heuristics
     int16_t score = st.score - st.rival_score;
     if (score==0)
     {
@@ -224,7 +228,18 @@ float RecursiveRollout(State &st, const vector<pair<int,int>> &nodes)
     st.SimulateTurn<false>();
     float curr_score = CalculateScoreDiff(st);
 
-    if (st.IsTerminal()) score = curr_score*1.5; //Increase weight of terminals
+    if (st.IsTerminal())
+    {
+        if (curr_score>0) score = TERMINAL_SCORE;
+        else if (curr_score<0) score = -TERMINAL_SCORE;
+
+        //Update next nodes
+        for (auto[snake_i, node_i] : next_nodes)
+        {
+            bool own_snake = (own_snakebots_mask&(1U<<snake_i))>0;
+            UpdateNode(node_i, own_snake ? curr_score : -curr_score);
+        }
+    }
     else if (expanded)
     {
         score = RandomRollout(st)* RandomRollout_Weight;
@@ -235,8 +250,9 @@ float RecursiveRollout(State &st, const vector<pair<int,int>> &nodes)
     //Check own or rival snake for score
     for (auto[snake_i, node_i] : nodes)
     {
+        float agg_score = st.snake_scores[snake_i] * SNAKE_SCORE_WEIGHT + score * (1.0f - SNAKE_SCORE_WEIGHT);
         bool own_snake = (own_snakebots_mask&(1U<<snake_i))>0;
-        UpdateNode(node_i, own_snake ? score : -score);
+        UpdateNode(node_i, own_snake ? agg_score : -agg_score);
     }
 
     return score;
@@ -357,13 +373,12 @@ bool DeduceNextState(State &st, const State &new_state)
 
 void ResetRoots() //Should not occur
 {
-    memset(sm_nodes, 0, sizeof(Node) * node_index);
+    // memset(sm_nodes, 0, sizeof(Node) * node_index);
     for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
-        root_nodes[i] = i;
-    
-    node_index = SNAKES_PER_PLAYER*2;
-    for (int i=SNAKES_PER_PLAYER*2; i<MAX_PLAYER_SNAKES*2; i++)
-        root_nodes[i] = -1; //Mark unused
+    {
+        root_nodes[i] = node_index;
+        node_index++;
+    }
 }
 
 void SetNewRoots(const State &st)
@@ -408,7 +423,8 @@ int main()
         next_state.ReadTurnInputs();
         if (DeduceNextState(current_state, next_state))
         {
-            SetNewRoots(current_state);
+            // SetNewRoots(current_state);
+            ResetRoots();
         }
         else
         {
@@ -417,6 +433,7 @@ int main()
         }
 
         iterations = 0;
+        current_state.ResetSnakeScores();
         while (T_DURATION(turn_start, T_NOW) < LIMIT_TURN_MCS)
         {
             SmitsimaxRollout(current_state);

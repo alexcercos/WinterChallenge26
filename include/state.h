@@ -245,6 +245,9 @@ struct State
     int16_t snakes_left, rival_snakes_left;
     
     Snake snakes[MAX_PLAYER_SNAKES*2];
+    float snake_scores[MAX_PLAYER_SNAKES*2];
+
+    void ResetSnakeScores();
 
     void RemoveSnake(int snake_id);
     void UpdateScore(int snake_id, int16_t score_diff);
@@ -256,6 +259,12 @@ struct State
 
     bool IsTerminal();
 };
+
+void State::ResetSnakeScores()
+{
+    for (int i=0; i<MAX_PLAYER_SNAKES*2; i++)
+        snake_scores[i] = 0;
+}
 
 void State::RemoveSnake(int snake_id)
 {
@@ -287,20 +296,23 @@ void State::UpdateScore(int snake_id, int16_t score_diff)
         assert(rival_score>=0);
         assert(rival_losses>=0);
     }
+    snake_scores[snake_id] += score_diff;
 }
 
 void State::UpdateScoreDropSnake(int snake_id)
 {
+    int total_lost = snakes[snake_id].body.size();
     if ((own_snakebots_mask&(1U<<snake_id))>0)
     {
-        score -= snakes[snake_id].body.size();
+        score -= total_lost;
         assert(score>=0);
     }
     else //Rival
     {
-        rival_score -= snakes[snake_id].body.size();
+        rival_score -= total_lost;
         assert(rival_score>=0);
     }
+    snake_scores[snake_id] -= total_lost;
 }
 
 template<bool dbg>

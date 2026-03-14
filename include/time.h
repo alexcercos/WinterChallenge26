@@ -4,8 +4,8 @@
 using namespace std;
 using namespace std::chrono;
 
-constexpr uint64_t FIRST_TURN_MCS = 998'000;
-constexpr uint64_t LIMIT_TURN_MCS = 48'000;
+constexpr uint64_t FIRST_TURN_MCS = 970'000;
+constexpr uint64_t LIMIT_TURN_MCS = 45'000;
 
 #define TIME_UNIT microseconds
 #define CLOCK_USED system_clock
