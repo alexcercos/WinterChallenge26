@@ -61,11 +61,13 @@ void ExecuteActions()
             }
         }
         current_state.snakes[s_i].direction = best_move;
-        command_str += ";" + to_string(s_i);
-        command_str += " " + DNAME[best_move];
-        //TODO add message here (score)
+        ostringstream oss;
+        oss << fixed << setprecision(3) << best_score;
+
+        command_str += ";" + std::to_string(s_i);
+        command_str += " " + std::string(DNAME[best_move]);
+        command_str += " " + oss.str(); //Extra Message
     }
-    current_state.SimulateTurn();
     cout << command_str << endl;
 }
 
@@ -194,38 +196,48 @@ void SmitsimaxRollout(State st)
     RecursiveRollout(st, nodes);
 }
 
-void RecursiveGenerate(State &st, int select_snake, map<uint32_t,State> &next_states)
+
+bool FindOpponentMoves(State &st, int snake_idx, uint64_t target_hash)
 {
-    if (select_snake==SNAKES_PER_PLAYER*2)
+    // Base case: all opponent snakes have been assigned a move
+    if (snake_idx == SNAKES_PER_PLAYER * 2)
     {
-        State new_st = st;
-        new_st.SimulateTurn();
-        uint32_t st_hash = new_st.HashState();
+        State test_st = st;
+        test_st.SimulateTurn();
+        return test_st.HashState() == target_hash;
+    }
+
+    if (!st.snakes[snake_idx].alive)
+        return FindOpponentMoves(st, snake_idx + 1, target_hash);
+
+    // Try all 3 valid moves for this opponent snake
+    for (int m = 0; m < 3; m++)
+    {
+        st.snakes[snake_idx].direction = ALLOWED_MOVES[st.snakes[snake_idx].last_direction][m];
         
-        if (next_states.find(st_hash)!=next_states.end()) return; //Repeated
-        next_states[st_hash] = new_st;
-        return;
+        if (FindOpponentMoves(st, snake_idx + 1, target_hash))
+            return true; 
     }
 
-    if (!st.snakes[select_snake].alive)
-    {
-        RecursiveGenerate(st, select_snake+1, next_states);
-        return;
-    }
-
-    for (int m=0; m<3; m++)
-    {
-        st.snakes[select_snake].direction = ALLOWED_MOVES[st.snakes[select_snake].last_direction][m];
-        RecursiveGenerate(st, select_snake+1, next_states);
-    }
+    return false;
 }
 
-void GenerateNextStates(const State &st, map<uint32_t,State> &next_states)
+bool DeduceNextState(State &st, const State &new_state)
 {
-    next_states.clear();
+    uint64_t t_hash = new_state.HashState();
 
-    State new_sts = st;
-    RecursiveGenerate(new_sts, 0, next_states);
+    //TODO try first from deduced moves
+
+    // Start recursion from the first opponent snake
+    if (FindOpponentMoves(st, SNAKES_PER_PLAYER, t_hash))
+    {
+        st.SimulateTurn();
+        return true;
+    }
+
+    cerr << "WARN: State deduction failed!" << endl;
+    st = new_state; 
+    return false;
 }
 
 void ResetRoots() //Should not occur
@@ -245,10 +257,7 @@ int main()
     ReadSnakeIds();
     current_state.ReadTurnInputs(false);
 
-    seed = time(NULL);
-    map<uint32_t,State> next_states;
-    GenerateNextStates(current_state, next_states);
-    cerr<<"Next states: "<<next_states.size()<<endl;
+    // seed = time(NULL);
 
     for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
         root_nodes[i] = i;
@@ -264,7 +273,7 @@ int main()
         SmitsimaxRollout(current_state);
         iterations++;
 
-        // if (node_index>=TOTAL_NODES-10) break; //Prevent error (implement reuse nodes)
+        if (node_index>=TOTAL_NODES-10) break; //Prevent error (implement reuse nodes)
     }
 
     ExecuteActions();
@@ -272,12 +281,12 @@ int main()
 
     while (1) 
     {
-        current_state.ReadTurnInputs();
-        uint32_t cs_hash = current_state.HashState();
-        if (next_states.find(cs_hash)!=next_states.end())
+        State next_state = current_state;
+        next_state.ReadTurnInputs();
+        if (DeduceNextState(current_state, next_state))
         {
-            current_state = next_states[cs_hash];
-            ResetRoots(); //TODO set new roots -> reuse from tree
+            //TODO set new roots -> reuse from tree
+            ResetRoots();
         }
         else
         {
@@ -285,16 +294,12 @@ int main()
             cerr<<"Hash error!"<<endl;
         }
 
-
-        GenerateNextStates(current_state, next_states);
-        cerr<<"Next states: "<<next_states.size()<<endl;
-
         iterations = 0;
         while (T_DURATION(turn_start, T_NOW) < LIMIT_TURN_MCS)
         {
             SmitsimaxRollout(current_state);
             iterations++;
-            // if (node_index>=TOTAL_NODES-10) break; //Prevent error (implement reuse nodes)
+            if (node_index>=TOTAL_NODES-10) break; //Prevent error (implement reuse nodes)
         }
         cerr<<"It.: "<<iterations<<" "<<T_DURATION(turn_start, T_NOW)<<" mcs Nodes: "<<node_index<<endl;
 

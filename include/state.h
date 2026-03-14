@@ -11,6 +11,7 @@ constexpr int MAX_HEIGHT = 30;
 constexpr int MAX_TURNS = 200;
 
 constexpr int X_DISP = 10; //Displace in mask lookup position
+constexpr int Y_DISP = 64 - MAX_HEIGHT;
 constexpr int GRID_COLS = MAX_WIDTH + X_DISP*2;
 
 int WIDTH;
@@ -20,7 +21,7 @@ uint16_t own_snakebots_mask = 0; //To store player snake ids
 
 //Grid, ignore too high in cells or out of bounds greater than X_DISP
 //Constant for all game, in cols for fall computations
-uint32_t grid_columns[GRID_COLS];
+uint64_t grid_columns[GRID_COLS];
 
 constexpr int D_UP = 0;
 constexpr int D_DOWN = 1;
@@ -51,7 +52,7 @@ void ReadGrid()
         for (int j = 0; j < WIDTH; j++)
         {
             if (row[j] == '#')
-                grid_columns[X_DISP + j] |= (1U << i);
+                grid_columns[X_DISP + j] |= (1ULL << (i+Y_DISP));
         }
     }
 }
@@ -81,8 +82,7 @@ struct Snake
     int16_t last_direction;
 
     int16_t min_w, max_w; //Bounds (for bitmask calculation)
-    int16_t min_h; //To review masks out of bounds
-    deque<uint32_t> masks; //Deque to remove left or right (if 0)
+    deque<uint64_t> masks; //Deque to remove left or right (if 0)
     bool alive = true;
     //Snake body, could be empty
     deque<pair<int16_t,int16_t>> body;
@@ -105,7 +105,6 @@ void Snake::ClearSnake()
     masks.clear();
     max_w = -1;
     min_w = GRID_COLS;
-    min_h = MAX_HEIGHT;
     alive = false;
 }
 
@@ -126,10 +125,9 @@ void Snake::ProcessInputs(string body_str)
     {
         int x, y;
         sscanf(segment.c_str(), "%d,%d", &x, &y);
-        parts.emplace_back(X_DISP + x, y);
+        parts.emplace_back(X_DISP + x, Y_DISP + y);
         min_w = (min_w > X_DISP+x) ? X_DISP + x : min_w;
         max_w = (max_w < X_DISP+x) ? X_DISP + x : max_w;
-        min_h = (min_h > y) ? y : min_h;
     }
     // AVOID CHECKING BORDER (has clamped values)
     min_w = max(min_w, int16_t(1));
@@ -146,15 +144,15 @@ void Snake::ProcessInputs(string body_str)
     {
         //Clamp values OOB
         body.push_back({clamp(x, int16_t(0), int16_t(GRID_COLS-1)),y}); //Head->Tail
-        if (x>=1 && x<GRID_COLS-1 && y>=0 && y<MAX_HEIGHT)
-            masks[x-min_w] |= (1U << y);
+        if (x>=1 && x<GRID_COLS-1)
+            masks[x-min_w] |= (1ULL << y);
     }
 }
 
 void Snake::DropByOne()
 {
     //Drop mask
-    for (uint32_t &m : masks)
+    for (uint64_t &m : masks)
         m <<= 1;
     
     //Drop body segments
@@ -162,17 +160,6 @@ void Snake::DropByOne()
     {
         seg.second++; // y+=1
     }
-
-    if (min_h<0) //Add segments at 0
-    {
-        for (auto [x,y] : body)
-        {
-            if (y!=0) continue;
-            if (x<min_w || x>max_w) continue;
-            masks[x-min_w] |= 1U; //Add element 0
-        }
-    }
-    min_h++;
 }
 
 void Snake::CheckEmptyMask(int16_t tx)
@@ -180,13 +167,6 @@ void Snake::CheckEmptyMask(int16_t tx)
     //Remove empty mask
     if (masks[tx-min_w] == 0)
     {
-        if (min_h<0)
-        {
-            for (auto [x,y] : body)
-            {
-                if (x==tx) return; //Not empty (OOB)
-            }
-        }
         if (tx==min_w)
         {
             masks.pop_front();
@@ -205,9 +185,9 @@ void Snake::RemoveTail()
 {
     auto [tx,ty] = body.back();
     body.pop_back();
-    if (tx>=1 && tx<GRID_COLS-1 && ty>=0 && ty<MAX_HEIGHT)
+    if (tx>=1 && tx<GRID_COLS-1)
     {
-        masks[tx-min_w] &= (~(1U<<ty));
+        masks[tx-min_w] &= (~(1ULL<<ty));
         CheckEmptyMask(tx);
     }
 }
@@ -225,9 +205,9 @@ void Snake::AddHead(int16_t x, int16_t y)
         max_w = x;
         masks.push_back(0U);
     }
-    if (x>=1 && x<GRID_COLS-1 && y>=0 && y<MAX_HEIGHT)
+    if (x>=1 && x<GRID_COLS-1)
     {
-        masks[x-min_w] |= (1U<<y);
+        masks[x-min_w] |= (1ULL<<y);
     }
 }
 
@@ -247,16 +227,16 @@ void Snake::RemoveHead()
     body.pop_front();
     direction = last_direction; //Keep last facing dir
 
-    if (hx>=1 && hx<GRID_COLS-1 && hy>=0 && hy<MAX_HEIGHT)
+    if (hx>=1 && hx<GRID_COLS-1)
     {
-        masks[hx-min_w] &= (~(1U<<hy));
+        masks[hx-min_w] &= (~(1ULL<<hy));
         CheckEmptyMask(hx);
     }
 }
 
 struct State
 {
-    uint32_t power_bitmask[GRID_COLS];
+    uint64_t power_bitmask[GRID_COLS];
     int16_t powers_left;
 
     int16_t turn;
@@ -273,7 +253,7 @@ struct State
 
     void SimulateTurn();
     void ReadTurnInputs(bool set_time=true);
-    uint32_t HashState(); //For next turn identification (or simulation errors?)
+    uint64_t HashState() const; //For next turn identification (or simulation errors?)
 
     bool IsTerminal();
 };
@@ -329,15 +309,13 @@ void State::SimulateTurn() //TODO debug param? (for prints)
     turn++;
     //Moves SHOULD be set on snakes directions
 
-    uint16_t empty_snakes = 0;
-
     //Do moves
     pair<int16_t,int16_t> next_heads[SNAKES_PER_PLAYER*2];
     for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
     {
-        if (snakes[i].body.empty())
+        if (!snakes[i].alive)
         {
-            empty_snakes |= (1U<<i);
+            assert(snakes[i].body.size()==0);
             continue;
         }
         auto [x,y] = snakes[i].body.front();
@@ -350,11 +328,10 @@ void State::SimulateTurn() //TODO debug param? (for prints)
     set<pair<int16_t,int16_t>> eaten;
     for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
     {
-        if ((empty_snakes&(1U<<i))>0) continue;
+        if (!snakes[i].alive) continue;
 
         auto [x,y] = next_heads[i];
-        if (y>=MAX_HEIGHT || y<0 || 
-            ((power_bitmask[x]>>y)&1U)==0)
+        if (((power_bitmask[x]>>y)&1ULL)==0)
         {
             snakes[i].RemoveTail();
         }
@@ -367,17 +344,17 @@ void State::SimulateTurn() //TODO debug param? (for prints)
     //Update power masks
     for (auto [x,y] : eaten)
     {
-        power_bitmask[x] &= (~(1U<<y));
+        power_bitmask[x] &= (~(1ULL<<y));
         powers_left--;
     }
 
-    uint32_t solid_parts[GRID_COLS];
+    uint64_t solid_parts[GRID_COLS];
     memcpy(solid_parts, grid_columns, sizeof(grid_columns));
 
     //Add snake bodies (tail already removed)
     for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
     {
-        if ((empty_snakes&(1U<<i))>0) continue;
+        if (!snakes[i].alive) continue;
 
         int16_t min_w = snakes[i].min_w;
         for (int wx=snakes[i].min_w; wx<=snakes[i].max_w; wx++)
@@ -391,10 +368,10 @@ void State::SimulateTurn() //TODO debug param? (for prints)
 
     for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
     {
-        if ((empty_snakes&(1U<<i))>0) continue;
+        if (!snakes[i].alive) continue;
 
         auto [x,y] = next_heads[i];
-        if (y>=MAX_HEIGHT || y<0 || ((solid_parts[x]>>y)&1U)==0)
+        if (((solid_parts[x]>>y)&1ULL)==0)
         {
             snakes[i].AddHead(x,y);
         }
@@ -404,24 +381,19 @@ void State::SimulateTurn() //TODO debug param? (for prints)
             snakes[i].direction = snakes[i].last_direction; //Keep same facing
 
             if (snakes[i].CheckKilled())
-            {
                 UpdateScore(i, -3);
-                empty_snakes |= (1U<<i);
-            }
             else
-            {
                 UpdateScore(i, -1);
-            }
         }
     }
     //Check head-head collisions
     for (int i = 0; i < SNAKES_PER_PLAYER*2-1; i++)
     {
-        if (snakes[i].body.empty()) continue;
+        if (!snakes[i].alive) continue;
 
         for (int j = i+1; j < SNAKES_PER_PLAYER*2; j++)
         {
-            if (snakes[j].body.empty()) continue;
+            if (!snakes[j].alive) continue;
 
             //Loops this way to avoid 3-way collision errors (double deletion)
             if (next_heads[i] == next_heads[j])
@@ -430,20 +402,14 @@ void State::SimulateTurn() //TODO debug param? (for prints)
                 {
                     snakes[i].RemoveHead();
                     if (snakes[i].CheckKilled())
-                    {
                         UpdateScore(i, -3);
-                        empty_snakes |= (1U<<i);
-                    }
                     else UpdateScore(i, -1);
                 }
                 if ((collided_snakes&(1U << j))==0)
                 {
                     snakes[j].RemoveHead();
                     if (snakes[j].CheckKilled())
-                    {
                         UpdateScore(j, -3);
-                        empty_snakes |= (1U<<j);
-                    }
                     else UpdateScore(j, -1);
                 }
 
@@ -466,7 +432,7 @@ void State::SimulateTurn() //TODO debug param? (for prints)
     uint16_t remaining_snakes = 0;
     for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
     {
-        if ((empty_snakes&(1U<<i))>0) continue;
+        if (!snakes[i].alive) continue;
         remaining_snakes |= (1U<<i);
     }
     int current_fall = 1; //1 for no fall
@@ -537,7 +503,7 @@ void State::ReadTurnInputs(bool set_time /*=true*/)
     {
         int x, y;
         cin >> x >> y; cin.ignore();
-        power_bitmask[X_DISP + x] |= (1U << y);
+        power_bitmask[X_DISP + x] |= (1ULL << (y + Y_DISP));
     }
     int snakebot_count;
     cin >> snakebot_count; cin.ignore();
@@ -559,6 +525,7 @@ void State::ReadTurnInputs(bool set_time /*=true*/)
         int s_i;
         string body;
         cin >> s_i >> body; cin.ignore();
+        cerr<<"Snake "<<s_i<<" "<<body<<endl;
 
         if ((own_snakebots_mask&(1U<<s_i))>0)
             snakes_left++;
@@ -572,10 +539,10 @@ void State::ReadTurnInputs(bool set_time /*=true*/)
     }
 }
 
-uint32_t State::HashState()
+uint64_t State::HashState() const
 {
-    const uint32_t FNV_PRIME = 0x01000193;
-    uint32_t hash = 0x811C9DC5;
+    const uint64_t FNV_PRIME = 0x100000001b3ULL;
+    uint64_t hash = 0xcbf29ce484222325ULL;
     
     // Power masks
     for (int x=X_DISP; x<X_DISP+WIDTH; x++)
@@ -587,15 +554,17 @@ uint32_t State::HashState()
     //Snakes
     for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
     {
-        hash ^= uint32_t(i); //Snake ID (in case of empty)
+        hash ^= uint64_t(i); //Snake ID (in case of empty)
         hash *= FNV_PRIME;
+
+        if (!snakes[i].alive) continue;
         
         //Add all snake parts in order
         for (auto &[x, y] : snakes[i].body)
         {
-            hash ^= uint32_t(x);
+            hash ^= uint64_t(x);
             hash *= FNV_PRIME;
-            hash ^= uint32_t(y);
+            hash ^= uint64_t(y);
             hash *= FNV_PRIME;
         }
     }
