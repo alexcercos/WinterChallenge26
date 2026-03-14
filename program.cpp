@@ -37,22 +37,64 @@ void ExecuteActions()
 {
     uint16_t snk_to_move = own_snakebots_mask;
     string command_str = "WAIT";
+
+    cerr<<"Roots: ";
+    for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
+    {
+        cerr<<root_nodes[i]<<", ";
+    }
+    cerr<<endl;
+    cerr<<"Rival snakes: "<<endl;
+    for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
+    {
+        if ((own_snakebots_mask&(1U<<i))>0) continue;
+        if (!current_state.snakes[i].alive)
+        {
+            cerr<<"Snake "<<i<<" killed"<<endl;
+            continue;
+        }
+
+        uint32_t first_node = sm_nodes[root_nodes[i]].first_child;
+        float best_score = -FLT_MAX;
+        int16_t best_move = 0;
+        cerr<<"Snake "<<i<<":"<<endl;
+        for (int m=0; m<3; m++)
+        {
+            int16_t curr_m = ALLOWED_MOVES[current_state.snakes[i].last_direction][m];
+            float curr_sc = sm_nodes[first_node + curr_m].score;
+
+            cerr<<" - "<<DNAME[curr_m]<<fixed<<setprecision(3)<<": "<<curr_sc<<endl;
+
+            if (curr_sc > best_score)
+            {
+                best_score = curr_sc;
+                best_move = curr_m;
+            }
+        }
+    }
+    cerr<<"Own snakes:"<<endl;
     while (snk_to_move>0) //Iterate
     {
         int s_i = __builtin_ctz(snk_to_move);
         snk_to_move &= (snk_to_move-1);
         
-        if (current_state.snakes[s_i].body.size()==0)
+        if (!current_state.snakes[s_i].alive)
+        {
+            cerr<<"Snake "<<s_i<<" killed"<<endl;
             continue; //Killed snake
+        }
         
         //Append best move
         uint32_t first_node = sm_nodes[root_nodes[snk_to_move]].first_child;
         float best_score = -FLT_MAX;
         int16_t best_move = 0;
+        cerr<<"Snake "<<s_i<<":"<<endl;
         for (int m=0; m<3; m++)
         {
             int16_t curr_m = ALLOWED_MOVES[current_state.snakes[s_i].last_direction][m];
             float curr_sc = sm_nodes[first_node + curr_m].score;
+
+            cerr<<" - "<<DNAME[curr_m]<<fixed<<setprecision(3)<<": "<<curr_sc<<endl;
 
             if (curr_sc > best_score)
             {
@@ -124,11 +166,11 @@ float RandomRollout(State &st)
         {
             if (!st.snakes[s_i].alive) continue;
 
-            int16_t move = ALLOWED_MOVES[st.snakes[s_i].direction][randMod(3)];
+            int16_t move = ALLOWED_MOVES[st.snakes[s_i].last_direction][randMod(3)];
             st.snakes[s_i].direction = move;
         }
 
-        st.SimulateTurn();
+        st.SimulateTurn<false>();
         if (st.IsTerminal()) break;
     }
 
@@ -161,7 +203,7 @@ float RecursiveRollout(State &st, const vector<pair<int,int>> &nodes)
     }
 
     //Play moves
-    st.SimulateTurn();
+    st.SimulateTurn<false>();
     float curr_score = CalculateScoreDiff(st);
 
     if (st.IsTerminal()) score = curr_score;
@@ -203,7 +245,7 @@ bool FindOpponentMoves(State &st, int snake_idx, uint64_t target_hash)
     if (snake_idx == SNAKES_PER_PLAYER * 2)
     {
         State test_st = st;
-        test_st.SimulateTurn();
+        test_st.SimulateTurn<false>();
         return test_st.HashState() == target_hash;
     }
 
@@ -226,12 +268,63 @@ bool DeduceNextState(State &st, const State &new_state)
 {
     uint64_t t_hash = new_state.HashState();
 
-    //TODO try first from deduced moves
+    State test_st = st;
+    for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
+    {
+        if (!new_state.snakes[i].alive) continue;
+        auto [x1,y1] = new_state.snakes[i].body[1];
+        auto [xh,yh] = new_state.snakes[i].body[0];
+
+        if (x1<xh) test_st.snakes[i].direction = D_RIGHT;
+        else if (x1>xh) test_st.snakes[i].direction = D_LEFT;
+        else if (y1<yh) test_st.snakes[i].direction = D_DOWN;
+        else test_st.snakes[i].direction = D_UP;
+    }
+    test_st.SimulateTurn<true>();
+
+    uint64_t new_hash = test_st.HashState();
+
+    if (t_hash == new_hash)
+    {
+        st = test_st;
+        return true;
+    }
+    else
+    {
+        cerr<<"Non equal:"<<endl;
+        //Print states
+        for (int x=X_DISP; x<X_DISP+WIDTH; x++)
+        {
+            if (test_st.power_bitmask[x] != new_state.power_bitmask[x])
+            {
+                cerr<<"Power at "<<(x-X_DISP)<<hex<<": "<<test_st.power_bitmask[x]
+                    << "!="<< new_state.power_bitmask[x]<<dec<<endl;
+            }
+        }
+        cerr<<"Snakes: "<<endl;
+        for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
+        {
+            if (test_st.snakes[i].alive)
+            {
+                cerr<<"T ID "<<i<<": ";
+                for (auto &[x, y] : test_st.snakes[i].body)
+                    cerr<<"("<<x-X_DISP<<","<<y-Y_DISP<<") ";
+                cerr<<endl;
+            }
+            if (new_state.snakes[i].alive)
+            {
+                cerr<<"N ID "<<i<<": ";
+                for (auto &[x, y] : new_state.snakes[i].body)
+                    cerr<<"("<<x-X_DISP<<","<<y-Y_DISP<<") ";
+                cerr<<endl;
+            }
+        }
+    }
 
     // Start recursion from the first opponent snake
     if (FindOpponentMoves(st, SNAKES_PER_PLAYER, t_hash))
     {
-        st.SimulateTurn();
+        st.SimulateTurn<false>();
         return true;
     }
 

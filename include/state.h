@@ -139,7 +139,6 @@ void Snake::ProcessInputs(string body_str)
         masks.push_back(0U);
     }
 
-    // Insert in reverse (tail first)
     for (auto [x,y] : parts)
     {
         //Clamp values OOB
@@ -251,7 +250,7 @@ struct State
     void UpdateScore(int snake_id, int16_t score_diff);
     void UpdateScoreDropSnake(int snake_id);
 
-    void SimulateTurn();
+    template<bool dbg> void SimulateTurn();
     void ReadTurnInputs(bool set_time=true);
     uint64_t HashState() const; //For next turn identification (or simulation errors?)
 
@@ -304,9 +303,12 @@ void State::UpdateScoreDropSnake(int snake_id)
     }
 }
 
-void State::SimulateTurn() //TODO debug param? (for prints)
+template<bool dbg>
+void State::SimulateTurn()
 {
     turn++;
+
+    if (dbg) cerr<<"Simulate turn "<<turn<<endl;
     //Moves SHOULD be set on snakes directions
 
     //Do moves
@@ -315,6 +317,7 @@ void State::SimulateTurn() //TODO debug param? (for prints)
     {
         if (!snakes[i].alive)
         {
+            if (dbg) cerr<<"M: Snake "<<i<<" dead"<<endl;
             assert(snakes[i].body.size()==0);
             continue;
         }
@@ -322,6 +325,7 @@ void State::SimulateTurn() //TODO debug param? (for prints)
         x+=DX[snakes[i].direction];
         y+=DY[snakes[i].direction];
         next_heads[i] = {clamp(x, int16_t(0), int16_t(GRID_COLS-1)),y};
+        if (dbg) cerr<<"M: Snake "<<i<<" "<<DNAME[snakes[i].direction]<<" next head (wo/clamp): "<<x-X_DISP<<","<<y-Y_DISP<<endl;
     }
 
     //Do eats
@@ -337,6 +341,7 @@ void State::SimulateTurn() //TODO debug param? (for prints)
         }
         else
         {
+            if (dbg) cerr<<"E: Snake "<<i<<" eats "<<x-X_DISP<<","<<y-Y_DISP<<endl;
             eaten.insert({x,y});
             UpdateScore(i, 1);
         }
@@ -381,9 +386,15 @@ void State::SimulateTurn() //TODO debug param? (for prints)
             snakes[i].direction = snakes[i].last_direction; //Keep same facing
 
             if (snakes[i].CheckKilled())
+            {
+                if (dbg) cerr<<"B1: Snake "<<i<<" killed!"<<endl;
                 UpdateScore(i, -3);
+            }
             else
+            {
+                if (dbg) cerr<<"B1: Snake "<<i<<" collided"<<endl;
                 UpdateScore(i, -1);
+            }
         }
     }
     //Check head-head collisions
@@ -398,19 +409,34 @@ void State::SimulateTurn() //TODO debug param? (for prints)
             //Loops this way to avoid 3-way collision errors (double deletion)
             if (next_heads[i] == next_heads[j])
             {
+                if (dbg) cerr<<"B2: Head-head collision "<<i<<"-"<<j<<endl;
                 if ((collided_snakes&(1U << i))==0)
                 {
                     snakes[i].RemoveHead();
                     if (snakes[i].CheckKilled())
+                    {
+                        if (dbg) cerr<<"B2: Snake "<<i<<" killed!"<<endl;
                         UpdateScore(i, -3);
-                    else UpdateScore(i, -1);
+                    }
+                    else
+                    {
+                        if (dbg) cerr<<"B2: Snake "<<i<<" collided"<<endl;
+                        UpdateScore(i, -1);
+                    }
                 }
                 if ((collided_snakes&(1U << j))==0)
                 {
                     snakes[j].RemoveHead();
                     if (snakes[j].CheckKilled())
+                    {
+                        if (dbg) cerr<<"B2: Snake "<<j<<" killed!"<<endl;
                         UpdateScore(j, -3);
-                    else UpdateScore(j, -1);
+                    }
+                    else
+                    {
+                        if (dbg) cerr<<"B2: Snake "<<j<<" collided"<<endl;
+                        UpdateScore(j, -1);
+                    }
                 }
 
                 collided_snakes |= (1U << i);
@@ -449,10 +475,11 @@ void State::SimulateTurn() //TODO debug param? (for prints)
             int16_t min_w = snakes[s_i].min_w;
             for (int w=min_w; w<=snakes[s_i].max_w; w++)
             {
-                uint32_t supports = solid_parts[w] & (snakes[s_i].masks[w - min_w]<<1); //One extra for overlaps
+                uint64_t supports = solid_parts[w] & (snakes[s_i].masks[w - min_w]<<1); //One extra for overlaps
                 if (supports>0)
                 {
                     found_support = true;
+                    if (dbg) cerr<<"F: Snake "<<s_i<<" found support ("<<(current_fall-1)<<")"<<endl;
                     // Add snake masks
                     for (int m=min_w; m<=snakes[s_i].max_w; m++)
                     {
@@ -481,10 +508,12 @@ void State::SimulateTurn() //TODO debug param? (for prints)
     {
         int s_i = __builtin_ctz(remaining_snakes);
         remaining_snakes &= (remaining_snakes-1);
-        
+        if (dbg) cerr<<"F: Snake "<<s_i<<" Out of bounds"<<endl;
         UpdateScoreDropSnake(s_i);
         snakes[s_i].ClearSnake();
     }
+
+    if (dbg) cerr<<"Score: "<<score<<" ("<<losses<<") - "<<rival_score<<" ("<<rival_losses<<")"<<endl;
 }
 
 bool State::IsTerminal()
@@ -525,7 +554,6 @@ void State::ReadTurnInputs(bool set_time /*=true*/)
         int s_i;
         string body;
         cin >> s_i >> body; cin.ignore();
-        cerr<<"Snake "<<s_i<<" "<<body<<endl;
 
         if ((own_snakebots_mask&(1U<<s_i))>0)
             snakes_left++;
