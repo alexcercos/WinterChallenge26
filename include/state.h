@@ -110,7 +110,8 @@ struct Snake
     int16_t min_w, max_w; //Bounds (for bitmask calculation)
     uint64_t mask[GRID_COLS];
     //Snake body, could be empty
-    deque<pair<int16_t,int16_t>> body; //TODO make fixed-size array (of size around 50 would be realistic, merge moves x,y)
+    deque<pair<int16_t,int16_t>> body; 
+    //TODO uint move mask (keep first-last coords, reconstruct the rest)
 
     void ClearSnake();
     void ProcessInputs(string body_str);
@@ -147,6 +148,8 @@ void Snake::ProcessInputs(string body_str)
     {
         int16_t x, y;
         sscanf(segment.c_str(), "%d,%d", &x, &y);
+        //TODO insert correctly in newer body deque (clamp after compare)
+
         x = clamp(x + X_DISP, 0, GRID_COLS-1);
         y = clamp(y + Y_DISP, 0, 63);
         
@@ -609,7 +612,7 @@ uint64_t State::HashState() const
             continue;
         
         //Add all snake parts in order
-        for (auto &[x, y] : snakes[i].body)
+        for (auto &[x, y] : snakes[i].body) //TODO change this hash (can be done directly)
         {
             hash ^= uint64_t(x);
             hash *= FNV_PRIME;
@@ -682,6 +685,7 @@ bool DeduceNextState(State &st, const State &new_state)
     {
         if ((new_state.alive_snake_mask&(1U<<i))==0)
             continue;
+        //TODO should be implicit (pick last move directly)
         auto [x1,y1] = new_state.snakes[i].body[1];
         auto [xh,yh] = new_state.snakes[i].body[0];
 
