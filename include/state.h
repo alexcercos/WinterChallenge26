@@ -110,7 +110,7 @@ struct Snake
     int16_t min_w, max_w; //Bounds (for bitmask calculation)
     uint64_t mask[GRID_COLS];
     //Snake body, could be empty
-    deque<pair<int16_t,int16_t>> body;
+    deque<pair<int16_t,int16_t>> body; //TODO make fixed-size array (of size around 50 would be realistic, merge moves x,y)
 
     void ClearSnake();
     void ProcessInputs(string body_str);
@@ -172,6 +172,7 @@ void Snake::DropSnake(int fall)
 
 void Snake::CheckEmptyMask(int16_t tx)
 {
+    if (mask[tx]>0) return;
     if (tx==min_w)
         min_w++;
     else if (tx==max_w)
@@ -485,7 +486,7 @@ void State::SimulateTurn()
             check &= (check-1); // e.g. 1100 & 1011
 
             int16_t min_w = snakes[s_i].min_w;
-            int16_t max_w = snakes[s_i].min_w;
+            int16_t max_w = snakes[s_i].max_w;
             for (int w=min_w; w <= max_w; w++)
             {
                 uint64_t supports = solid_parts[w] & (snakes[s_i].mask[w]<<(current_fall+1)); //Has one extra for overlaps
@@ -623,6 +624,7 @@ uint64_t State::HashState() const
 bool State::ValidateAllSnakeMask()
 {
     uint64_t correct_mask[GRID_COLS];
+    memset(correct_mask, 0, sizeof(correct_mask));
 
     for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
     {
