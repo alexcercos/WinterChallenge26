@@ -15,10 +15,35 @@ using namespace std::chrono;
 
 State current_state;
 
-void ExecuteActions()
+struct MutableList
+{
+    //Can encode
+    uint64_t moves[MAX_PLAYER_SNAKES][3];
+    float heuristic; //To store best
+};
+
+void ExecuteActions(MutableList &best_action)
 {
     //TODO
     cout<<"WAIT"<<endl;
+}
+
+void EvaluateCandidates(MutableList &own_moves, MutableList &rival_moves)
+{
+    //Evaluate moves (filter invalids), set heuristics in objects
+    //-score diff
+    //-"closeness" of snake heads to other own snake tails (for collaboration)
+}
+
+void AdversarialHillClimbing(uint64_t time_limit_mcs)
+{
+    //Substract used turn time
+    //TODO
+    //Use stack variables for speed? Or global?
+
+    //Keep set of states for faster evaluation (track first mutated index)
+
+    //Matrix of best for each rival move combination
 }
 
 int main()
@@ -27,13 +52,18 @@ int main()
     ReadSnakeIds();
     current_state.ReadTurnInputs(false);
 
+    seed = time(NULL);
+
+    //TODO add timers/iterations debug in cgarena format
+
     //TODO first turn
 
     //TODO initial HC
     // - first phase -> find highest value in least turns
     // - second phase -> start symmetric, store best combinations found for each counter-move (to reuse)
+    AdversarialHillClimbing(FIRST_TURN_MCS); //TODO allocate time in 1st phase
 
-    ExecuteActions();
+    // ExecuteActions(); //TODO
 
     while (1)
     {
@@ -44,8 +74,8 @@ int main()
 
         }
 
-        //TODO second+ turn
+        AdversarialHillClimbing(LIMIT_TURN_MCS);
 
-        ExecuteActions();
+        // ExecuteActions(); //TODO
     }
 }
