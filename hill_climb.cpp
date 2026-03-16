@@ -8,21 +8,13 @@ using namespace std;
 using namespace std::chrono;
 // #define NDEBUG
 
-constexpr uint64_t INITIALIZE_TIME_MCS = 200'000; //Time to initialize mutable lists
-constexpr int LIMIT_MOVES = 100; //Maximum simulation moves
-constexpr int ROLLING_WINDOW_STEP = 10;
-constexpr int TOTAL_RW_STEPS = LIMIT_MOVES/ROLLING_WINDOW_STEP;
-
-//Exponents in score decay (could test e^-hx instead of 1/x^h?)
-constexpr float HEURISTIC_MAX_EXP = 1.5f;
-constexpr float HEURISTIC_MIN_EXP = 0.5f;
-
-//TODO lookup exponent tables (limit moves*steps)
-
+#include "include/constants.h"
 #include "include/random.h"
 #include "include/time.h"
 #include "include/state.h"
 #include "include/mutable.h"
+
+//TODO lookup exponent tables (limit moves*steps)
 
 //Variables
 
@@ -36,6 +28,17 @@ State cache_states[LIMIT_MOVES];
 float cumm_own_heuristic[LIMIT_MOVES];
 float cumm_riv_heuristic[LIMIT_MOVES];
 
+float CalculateScoreDiff(State &st)
+{
+    int16_t score = st.score - st.rival_score;
+    if (score==0)
+    {
+        if (st.losses>st.rival_losses) score--;
+        if (st.losses<st.rival_losses) score++;
+    }
+    return score;
+}
+
 void ExecuteActions(const State &current_state, MutableList &best_action)
 {
     //TODO keep initial hardcoded action in mutate list, use directly
@@ -45,9 +48,9 @@ void ExecuteActions(const State &current_state, MutableList &best_action)
 void InitStateCache()
 {
     cache_states[0] = current_state;
-    //TODO set score diff
-    cumm_own_heuristic[0] = 0;
-    cumm_riv_heuristic[0] = -0;
+    float sc_diff = CalculateScoreDiff(cache_states[0]);
+    cumm_own_heuristic[0] = sc_diff;
+    cumm_riv_heuristic[0] = -sc_diff;
 }
 
 void EvaluateCandidates(MutableList &own_moves, MutableList &rival_moves, const int first_index, const int rolling_window)

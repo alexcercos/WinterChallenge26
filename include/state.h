@@ -3,16 +3,9 @@
 
 using namespace std;
 
+#include "constants.h" //Turn initialization
+#include "deque.h"
 #include "time.h" //Turn initialization
-
-constexpr int MAX_PLAYER_SNAKES = 4;
-constexpr int MAX_WIDTH = 45; //Can go out of bounds though
-constexpr int MAX_HEIGHT = 30;
-constexpr int MAX_TURNS = 200;
-
-constexpr int X_DISP = 10; //Displace in mask lookup position
-constexpr int Y_DISP = 64 - MAX_HEIGHT + 10; //Some margin for down-drops
-constexpr int GRID_COLS = 64; //For simmetry purposes
 
 int WIDTH;
 int HEIGHT;
@@ -37,21 +30,6 @@ uint64_t gridColumnsChecksum()
 
     return hash;
 }
-
-constexpr int D_UP = 0;     // 00
-constexpr int D_DOWN = 1;   // 01
-constexpr int D_LEFT = 2;   // 10
-constexpr int D_RIGHT = 3;  // 11
-constexpr int ALLOWED_MOVES[4][3] = {
-    {0, 2, 3}, //Up
-    {1, 2, 3}, //Down
-    {0, 1, 2}, //Left
-    {0, 1, 3}, //Right
-};
-
-constexpr int DX[] = {0, 0, -1, 1};
-constexpr int DY[] = {-1, 1, 0, 0};
-const string DNAME[] = {"UP","DOWN","LEFT","RIGHT"};
 
 void ReadGrid()
 {
@@ -109,10 +87,7 @@ struct Snake
 
     int16_t min_w, max_w; //Bounds (for bitmask calculation)
     uint64_t mask[GRID_COLS];
-    //Snake body, could be empty
-    deque<pair<int16_t,int16_t>> body; 
-    //TODO uint move mask (keep first-last coords, reconstruct the rest)
-    //TODO keep real and clamped coordinates? (head/tail)
+    SnakeDeque body;
 
     void ClearSnake();
     void ProcessInputs(string body_str);
@@ -130,7 +105,7 @@ struct Snake
 
 void Snake::ClearSnake()
 {
-    body.clear();
+    memset(&body, 0, sizeof(body));
     memset(mask, 0, sizeof(mask));
     max_w = 0;
     min_w = GRID_COLS-1;
@@ -139,7 +114,7 @@ void Snake::ClearSnake()
 void Snake::ProcessInputs(string body_str)
 {
     //Should be empty
-    assert(body.empty());
+    assert(body.size==0);
     
     stringstream ss(body_str);
     string segment;
@@ -149,14 +124,13 @@ void Snake::ProcessInputs(string body_str)
     {
         int16_t x, y;
         sscanf(segment.c_str(), "%d,%d", &x, &y);
-        //TODO insert correctly in newer body deque (clamp after compare)
 
         x = clamp(x + X_DISP, 0, GRID_COLS-1);
         y = clamp(y + Y_DISP, 0, 63);
+        body.push_back(x, y);
         
         min_w = (min_w > x) ?  x : min_w;
         max_w = (max_w < x) ?  x : max_w;
-        body.push_back({x, y});
         mask[x] ^= (1ULL << y);
     }
 }
@@ -169,23 +143,20 @@ void Snake::DropSnake(int fall)
     for (int i=min_w; i<=max_w; i++)
         mask[i] <<= fall;
     
-    //Drop body segments
-    for (auto &seg : body)
-        seg.second+=fall; 
+    body.apply_fall(fall);
 }
 
 void Snake::CheckEmptyMask(int16_t tx)
 {
     if (mask[tx]>0) return;
-    if (tx==min_w)
-        min_w++;
-    else if (tx==max_w)
-        max_w--;
+    while (min_w <= max_w && mask[min_w] == 0) min_w++;
+    while (max_w >= min_w && mask[max_w] == 0) max_w--;
 }
 
 void Snake::RemoveTail()
 {
-    auto [tx,ty] = body.back();
+    int16_t tx = body.tail_x;
+    int16_t ty = body.tail_y;
     body.pop_back();
 
     mask[tx] ^= (1ULL<<ty);
@@ -194,7 +165,7 @@ void Snake::RemoveTail()
 
 void Snake::AddHead(int16_t x, int16_t y)
 {
-    body.push_front({x,y});
+    body.push_front(x,y);
 
     min_w = x < min_w ? x : min_w;
     max_w = x > max_w ? x : max_w;
@@ -204,7 +175,8 @@ void Snake::AddHead(int16_t x, int16_t y)
 
 void Snake::RemoveHead()
 {
-    auto [hx,hy] = body.front();
+    int16_t hx = body.head_x;
+    int16_t hy = body.head_y;
     body.pop_front();
 
     mask[hx] ^= (1ULL<<hy);
@@ -213,7 +185,7 @@ void Snake::RemoveHead()
 
 bool Snake::CheckKilled()
 {
-    return body.size()<3;
+    return body.size<3;
 }
 
 void Snake::ToggleMaskFromGrid(uint64_t (&cols)[GRID_COLS])
@@ -283,7 +255,7 @@ void State::UpdateScore(int snake_id, int16_t score_diff)
 
 void State::UpdateScoreDropSnake(int snake_id)
 {
-    int total_lost = snakes[snake_id].body.size();
+    int total_lost = snakes[snake_id].body.size;
     if (IsPlayerSnake(snake_id))
     {
         score -= total_lost;
@@ -311,11 +283,12 @@ void State::SimulateTurn()
         if ((alive_snake_mask&(1U<<i))==0)
         {
             if (dbg) cerr<<"M: Snake "<<i<<" dead"<<endl;
-            assert(snakes[i].body.size()==0);
+            assert(snakes[i].body.size==0);
             continue;
         }
         assert(snakes[i].next_direction != (snakes[i].last_direction ^ 1U )); //Would be an invalid move
-        auto [x,y] = snakes[i].body.front();
+        int16_t x = snakes[i].body.head_x;
+        int16_t y = snakes[i].body.head_y;
         x+=DX[snakes[i].next_direction];
         y+=DY[snakes[i].next_direction];
         next_heads[i] = {clamp(x, 0, GRID_COLS-1), clamp(y,0,63)};
@@ -332,8 +305,10 @@ void State::SimulateTurn()
         auto [x,y] = next_heads[i];
         if (((power_bitmask[x]>>y)&1ULL)==0)
         {
+            int16_t tx = snakes[i].body.tail_x;
+            int16_t ty = snakes[i].body.tail_y;
             snakes[i].RemoveTail();
-            all_snake_bitmask[x] ^= (1ULL<<y);
+            all_snake_bitmask[tx] ^= (1ULL<<ty);
         }
         else
         {
@@ -450,7 +425,8 @@ void State::SimulateTurn()
     for (int i = 0; i < SNAKES_PER_PLAYER*2; i++)
     {
         if ((collided_snakes & (1U << i)) > 0) continue; //Could not move
-        auto [x,y] = snakes[i].body.front();
+        int16_t x = snakes[i].body.head_x;
+        int16_t y = snakes[i].body.head_y;
         all_snake_bitmask[x] ^= (1ULL<<y);
     }
     
@@ -587,7 +563,7 @@ void State::ReadTurnInputs(bool set_time /*=true*/)
         snakes[s_i].ToggleMaskFromGrid(all_snake_bitmask);
 
         //Add scores
-        UpdateScore(s_i, snakes[s_i].body.size());
+        UpdateScore(s_i, snakes[s_i].body.size);
     }
 }
 
@@ -613,13 +589,19 @@ uint64_t State::HashState() const
             continue;
         
         //Add all snake parts in order
-        for (auto &[x, y] : snakes[i].body) //TODO change this hash (can be done directly)
+        hash ^= uint64_t(snakes[i].body.tail_x);
+        hash *= FNV_PRIME;
+        hash ^= uint64_t(snakes[i].body.tail_y);
+        hash *= FNV_PRIME;
+        for (int p=0; p<4; p++)
         {
-            hash ^= uint64_t(x);
-            hash *= FNV_PRIME;
-            hash ^= uint64_t(y);
+            hash ^= uint64_t(snakes[i].body.moves[p]);
             hash *= FNV_PRIME;
         }
+        hash ^= uint64_t(snakes[i].body.head_x);
+        hash *= FNV_PRIME;
+        hash ^= uint64_t(snakes[i].body.head_y);
+        hash *= FNV_PRIME;
     }
 
     return hash;
@@ -635,10 +617,7 @@ bool State::ValidateAllSnakeMask()
         if ((alive_snake_mask&(1U<<i))==0)
             continue;
 
-        int16_t min_w = snakes[i].min_w;
-        for (int wx=snakes[i].min_w; wx<=snakes[i].max_w; wx++)
-            snakes[i].ToggleMaskFromGrid(correct_mask);
-        
+        snakes[i].ToggleMaskFromGrid(correct_mask);
     }
 
     for (int x=0; x<GRID_COLS; x++)
@@ -686,14 +665,8 @@ bool DeduceNextState(State &st, const State &new_state)
     {
         if ((new_state.alive_snake_mask&(1U<<i))==0)
             continue;
-        //TODO should be implicit (pick last move directly)
-        auto [x1,y1] = new_state.snakes[i].body[1];
-        auto [xh,yh] = new_state.snakes[i].body[0];
-
-        if (x1<xh) test_st.snakes[i].next_direction = D_RIGHT;
-        else if (x1>xh) test_st.snakes[i].next_direction = D_LEFT;
-        else if (y1<yh) test_st.snakes[i].next_direction = D_DOWN;
-        else test_st.snakes[i].next_direction = D_UP;
+        
+        test_st.snakes[i].next_direction = new_state.snakes[i].body.get_last_move();
     }
     test_st.SimulateTurn<false>();
 
@@ -716,24 +689,24 @@ bool DeduceNextState(State &st, const State &new_state)
                     << "!="<< new_state.power_bitmask[x]<<dec<<endl;
             }
         }
-        cerr<<"Snakes: "<<endl;
-        for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
-        {
-            if ((test_st.alive_snake_mask&(1U<<i))>0)
-            {
-                cerr<<"T ID "<<i<<": ";
-                for (auto &[x, y] : test_st.snakes[i].body)
-                    cerr<<"("<<x-X_DISP<<","<<y-Y_DISP<<") ";
-                cerr<<endl;
-            }
-            if ((new_state.alive_snake_mask&(1U<<i))>0)
-            {
-                cerr<<"N ID "<<i<<": ";
-                for (auto &[x, y] : new_state.snakes[i].body)
-                    cerr<<"("<<x-X_DISP<<","<<y-Y_DISP<<") ";
-                cerr<<endl;
-            }
-        }
+        cerr<<"Snakes: not implemented"<<endl;
+        // for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
+        // {
+        //     if ((test_st.alive_snake_mask&(1U<<i))>0)
+        //     {
+        //         cerr<<"T ID "<<i<<": ";
+        //         for (auto &[x, y] : test_st.snakes[i].body)
+        //             cerr<<"("<<x-X_DISP<<","<<y-Y_DISP<<") ";
+        //         cerr<<endl;
+        //     }
+        //     if ((new_state.alive_snake_mask&(1U<<i))>0)
+        //     {
+        //         cerr<<"N ID "<<i<<": ";
+        //         for (auto &[x, y] : new_state.snakes[i].body)
+        //             cerr<<"("<<x-X_DISP<<","<<y-Y_DISP<<") ";
+        //         cerr<<endl;
+        //     }
+        // }
     }
 
     // Start recursion from the first opponent snake

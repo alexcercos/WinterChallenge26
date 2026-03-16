@@ -3,108 +3,102 @@
 
 using namespace std;
 
-//TODO review, adapt, insert in state file?
-
-struct SnakeDeque
-{
-    static constexpr int MAX_LEN = 128;
-
-    uint64_t moves[4] = {};   // 256 bits (2 bits per move)
-    
-    uint16_t start = 0;       // index of tail move
-    uint16_t size  = 0;       // number of moves stored
-
-    int16_t tail_x, tail_y;
-    int16_t head_x, head_y;
-
-    uint64_t (*mask); // pointer to Snake mask array
-
-    void Init(int16_t x, int16_t y, uint64_t (&mask_arr)[GRID_COLS]);
-    void PushHead(uint8_t dir);
-    void PopHead();
-    void PopTail();
-};
+#include "constants.h"
 
 inline uint16_t wrap128(uint16_t v)
 {
     return v & 127;
 }
 
-inline uint16_t bit_index(uint16_t i)
+struct SnakeDeque
 {
-    return i * 2;
-}
+    int16_t head_x, head_y;
+    int16_t tail_x, tail_y;
 
-inline void set_move(uint64_t m[4], uint16_t idx, uint8_t dir)
-{
-    uint16_t b = idx * 2;
-    uint16_t w = b >> 6;
-    uint16_t o = b & 63;
+    uint64_t moves[4]; // 128 moves * 2 bits = 256 bits
+    uint16_t tail_idx;
+    uint16_t size;
 
-    m[w] &= ~(3ULL << o);
-    m[w] |= (uint64_t(dir) << o);
-}
+    inline uint64_t get_move(uint16_t idx) const
+    {
+        return (moves[idx >> 5] >> ((idx & 31) << 1)) & 3ULL;
+    }
+    inline void set_move(uint16_t idx, uint64_t m)
+    {
+        int arr_idx = idx >> 5;
+        int shift = (idx & 31) << 1;
+        moves[arr_idx] = (moves[arr_idx] & ~(3ULL << shift)) | (m << shift);
+    }
 
-inline uint8_t get_move(uint64_t m[4], uint16_t idx)
-{
-    uint16_t b = idx * 2;
-    uint16_t w = b >> 6;
-    uint16_t o = b & 63;
+    void push_front(int16_t x, int16_t y)
+    {
+        if (size == 0)
+        {
+            head_x = tail_x = x; 
+            head_y = tail_y = y;
+            size = 1; 
+            tail_idx = 0;
+            return;
+        }
 
-    return (m[w] >> o) & 3ULL;
-}
+        uint64_t m = calc_move(x - head_x, y - head_y);
+        uint16_t idx = wrap128(tail_idx + size + 127);
+        set_move(idx, m);
 
-void SnakeDeque::Init(int16_t x, int16_t y, uint64_t (&mask_arr)[GRID_COLS])
-{
-    start = 0;
-    size = 0;
+        head_x = x; 
+        head_y = y;
+        size++;
+    }
 
-    tail_x = head_x = x;
-    tail_y = head_y = y;
+    void push_back(int16_t x, int16_t y)
+    {
+        if (size == 0)
+        {
+            head_x = tail_x = x; 
+            head_y = tail_y = y;
+            size = 1; 
+            tail_idx = 0;
+            return;
+        }
+        
+        // Move from NEW tail to OLD tail
+        uint64_t m = calc_move(tail_x - x, tail_y - y);
+        tail_idx = wrap128(tail_idx + 127);
+        set_move(tail_idx, m);
+        
+        tail_x = x; 
+        tail_y = y;
+        size++;
+    }
 
-    mask = mask_arr;
-    (*mask)[x] ^= (1ULL << y);
-}
+    void pop_front()
+    {
+        if (size <= 1) return;
+        uint64_t m = get_move(tail_idx + size + 126);
+        head_x = clamp(head_x-DX[m], 0, 63);
+        head_y = clamp(head_y-DY[m], 0, 63);
+        size--;
+    }
 
-void SnakeDeque::PushHead(uint8_t dir)
-{
-    uint16_t idx = wrap128(start + size);
+    void pop_back()
+    {
+        if (size <= 1) return;
+        uint64_t m = get_move(tail_idx);
+        tail_x = clamp(tail_x-DX[m], 0, 63);
+        tail_y = clamp(tail_y-DY[m], 0, 63);
+        tail_idx = wrap128(tail_idx + 1);
+        size--;
+    }
 
-    set_move(moves, idx, dir);
-    size++;
+    void apply_fall(int fall)
+    {
+        if (fall == 0 || size == 0) return;
+        head_y = clamp(head_y+fall, 0, 63);
+        tail_y = clamp(tail_y+fall, 0, 63);
+    }
 
-    head_x += DX[dir];
-    head_y += DY[dir];
-
-    (*mask)[head_x] ^= (1ULL << head_y);
-}
-
-void SnakeDeque::PopTail()
-{
-    if(size == 0) return;
-
-    uint8_t dir = get_move(moves, start);
-
-    (*mask)[tail_x] ^= (1ULL << tail_y);
-
-    tail_x += DX[dir];
-    tail_y += DY[dir];
-
-    start = wrap128(start + 1);
-    size--;
-}
-
-void SnakeDeque::PopHead()
-{
-    if(size == 0) return;
-
-    (*mask)[head_x] ^= (1ULL << head_y);
-
-    uint16_t idx = wrap128(start + size - 1);
-    uint8_t dir = get_move(moves, idx);
-
-    head_x -= DX[dir];
-    head_y -= DY[dir];
-
-    size--;
-}
+    inline uint64_t get_last_move() const
+    {
+        return get_move(tail_idx + size + 126);
+    }
+};
