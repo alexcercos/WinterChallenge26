@@ -3,6 +3,10 @@
 
 using namespace std;
 
+//TODO make intermediate representation
+//Remove last move -> substract 1 to first or delete (keep first hardcoded move)
+//TODO simple interpreter of moves (based on state)
+
 #include "include/random.h"
 #include "include/state.h"
 
