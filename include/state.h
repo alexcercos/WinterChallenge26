@@ -112,6 +112,7 @@ struct Snake
     //Snake body, could be empty
     deque<pair<int16_t,int16_t>> body; 
     //TODO uint move mask (keep first-last coords, reconstruct the rest)
+    //TODO keep real and clamped coordinates? (head/tail)
 
     void ClearSnake();
     void ProcessInputs(string body_str);
