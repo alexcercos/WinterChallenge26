@@ -64,7 +64,7 @@ void EvaluateCandidates(MutableList &own_moves, MutableList &rival_moves, const 
     }
 
     own_moves.heuristic = own_eval;
-    riv_moves.heuristic = riv_eval;
+    rival_moves.heuristic = riv_eval;
 }
 
 void AdversarialHillClimbing(uint64_t time_limit_mcs)
