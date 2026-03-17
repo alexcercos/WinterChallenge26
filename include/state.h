@@ -296,7 +296,9 @@ void State::SimulateTurn()
     }
 
     //Do eats
-    set<pair<int16_t,int16_t>> eaten;
+    int16_t total_eats = 0;
+    pair<int16_t,int16_t> eaten[MAX_PLAYER_SNAKES*2];
+
     for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
     {
         if ((alive_snake_mask&(1U<<i))==0)
@@ -313,13 +315,26 @@ void State::SimulateTurn()
         else
         {
             if (dbg) cerr<<"E: Snake "<<i<<" eats "<<x-X_DISP<<","<<y-Y_DISP<<endl;
-            eaten.insert({x,y});
             UpdateScore(i, 1);
+
+            //Insert new item
+            eaten[total_eats] = {x,y}; 
+            total_eats++;
+
+            for (int e=0; e<total_eats-1; e++)
+            {
+                auto [ex,ey] = eaten[e];
+                if (ex==x && ey==y) //Already eaten, ignore item
+                {
+                    total_eats--;
+                    break;
+                }
+            }
         }
     }
-    //Update power masks
-    for (auto [x,y] : eaten)
+    for (int e=0; e<total_eats; e++)
     {
+        auto [x,y] = eaten[e];
         power_bitmask[x] ^= (1ULL<<y);
         powers_left--;
     }
