@@ -16,12 +16,6 @@ constexpr uint32_t D_UP = 0;     // 00
 constexpr uint32_t D_DOWN = 1;   // 01
 constexpr uint32_t D_LEFT = 2;   // 10
 constexpr uint32_t D_RIGHT = 3;  // 11
-constexpr uint32_t ALLOWED_MOVES[4][3] ={
-    {0, 2, 3}, //Up
-    {1, 2, 3}, //Down
-    {0, 1, 2}, //Left
-    {0, 1, 3}, //Right
-};
 
 constexpr int DX[] = {0, 0, -1, 1};
 constexpr int DY[] = {-1, 1, 0, 0};
@@ -35,6 +29,10 @@ inline uint64_t calc_move(int dx, int dy)
     return D_DOWN;
 }
 
+inline bool invalid_move(uint32_t prev_move, uint32_t move)
+{
+    return (prev_move ^ move) == 1U;
+}
 
 constexpr uint64_t INITIALIZE_TIME_MCS = 200'000; //Time to initialize mutable lists
 constexpr int LIMIT_MOVES = 100; //Maximum simulation moves

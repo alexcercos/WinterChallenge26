@@ -659,10 +659,11 @@ bool FindOpponentMoves(State &st, int snake_idx, uint64_t target_hash)
     if ((st.alive_snake_mask&(1U<<snake_idx))==0)
         return FindOpponentMoves(st, snake_idx + 1, target_hash);
 
-    // Try all 3 valid moves for this opponent snake
-    for (int m = 0; m < 3; m++)
+    for (int m = 0; m < 4; m++)
     {
-        st.snakes[snake_idx].next_direction = ALLOWED_MOVES[st.snakes[snake_idx].last_direction][m];
+        if (invalid_move(st.snakes[snake_idx].last_direction, m))
+            continue;
+        st.snakes[snake_idx].next_direction = m;
         
         if (FindOpponentMoves(st, snake_idx + 1, target_hash))
             return true; 
