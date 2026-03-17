@@ -120,11 +120,27 @@ MutableList InvertMutableList(const MutableList &move_list)
 {
     MutableList inverted = move_list;
 
-    //TODO see how to invert moves involving snakes (can invert index?)
-    //TODO remake with new mutations
-    // for (int s=0; s<MAX_PLAYER_SNAKES; s++)
-    // for (int m=0; m<ML_S; m++)
-    //     inverted.moves[s][m] = invert_lr(inverted.moves[s][m]);
+    for (int s=0; s<MAX_PLAYER_SNAKES; s++)
+    for (int m=0; m<MAX_MLIST_ITEMS; m++)
+    {
+        //Invert snake ref
+        uint32_t snake_id = inverted.get_snake_id(s, m);
+        inverted.set_snake_id(s, m, (snake_id+SNAKES_PER_PLAYER)%SNAKES_PER_PLAYER);
+
+        //Invert fixed move
+        uint32_t move = inverted.get_move(s, m);
+        if (move == D_LEFT)       inverted.set_move(s, m, D_RIGHT);
+        else if (move == D_RIGHT) inverted.set_move(s, m, D_LEFT);
+
+        //Invert target X
+        uint32_t tx = inverted.get_target_x(s, m);
+        inverted.set_target_x(s, m, 63 - tx);
+
+        //Invert move preference
+        uint32_t pref = inverted.get_preference(s, m);
+        inverted.set_preference(s, m, pref^1U);
+        
+    }
 
     return inverted;
 }
