@@ -27,7 +27,7 @@ State cache_states[LIMIT_MOVES];
 //To avoid recalculations from state caches
 float cache_heuristic[LIMIT_MOVES];
 
-float CalculateScoreDiff(State &st)
+inline float CalculateScoreDiff(State &st)
 {
     int16_t score = st.score - st.rival_score;
     if (score==0)
@@ -175,6 +175,7 @@ void InitializeTurn(const State &current_state)
     //Assume rival list is valid (even if did not move as expected)
     rival_list.RemoveLastMove();
     player_list.RemoveLastMove();
+    //TODO make sure next move is valid (also when mutating it)
 }
 
 int main()

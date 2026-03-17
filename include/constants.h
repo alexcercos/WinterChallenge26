@@ -17,8 +17,8 @@ constexpr uint32_t D_DOWN = 1;   // 01
 constexpr uint32_t D_LEFT = 2;   // 10
 constexpr uint32_t D_RIGHT = 3;  // 11
 
-constexpr int DX[] = {0, 0, -1, 1};
-constexpr int DY[] = {-1, 1, 0, 0};
+constexpr int16_t DX[] = {0, 0, -1, 1};
+constexpr int16_t DY[] = {-1, 1, 0, 0};
 const string DNAME[] = {"UP","DOWN","LEFT","RIGHT"};
 
 inline uint64_t calc_move(int dx, int dy)

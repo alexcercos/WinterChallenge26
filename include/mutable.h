@@ -101,6 +101,7 @@ void MutableList::InitializeRandom()
         //First item must be fixed move
         set_random(s, 0);
         set_move_type(s, 0, MOVETYPE_FIXED);
+        set_move(s, 0, D_UP); //To avoid invalids
         for (int i=1; i<MAX_MLIST_ITEMS; i++)
             set_random(s, i);
     }
@@ -143,4 +144,128 @@ MutableList InvertMutableList(const MutableList &move_list)
     }
 
     return inverted;
+}
+
+inline bool PositionSolid(const State &state, int px, int py, bool power_solid)
+{
+    uint64_t solid_mask = grid_columns[px] | state.all_snake_bitmask[px];
+    if (power_solid) solid_mask |= state.power_bitmask[px];
+    
+    return (solid_mask >> py) & 1ULL;
+}
+
+//TODO review this function
+void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id, const MutableList &move_list)
+{
+    //Move margin checked outside
+    auto& snake = state.snakes[snake_id];
+    int16_t curr_x = snake.body.head_x;
+    int16_t curr_y = snake.body.head_y;
+    //Extract items
+    int32_t target_x = int32_t(move_list.get_target_x(snake_id, item_id));
+    int32_t target_y = int32_t(move_list.get_target_y(snake_id, item_id));
+    uint32_t move_type = move_list.get_move_type(snake_id, item_id);
+    bool     pow_solid = move_list.get_power_solid(snake_id, item_id);
+    bool     is_greedy = move_list.get_greedy(snake_id, item_id);
+    uint32_t target_snake = move_list.get_snake_id(snake_id, item_id);
+    uint32_t next_move = move_list.get_move(snake_id, item_id);
+    uint32_t preference = move_list.get_preference(snake_id, item_id);
+
+    //Override
+    if (is_greedy) pow_solid = false;
+
+    //Set target
+    switch (move_type)
+    {
+        case MOVETYPE_HEAD:
+        {
+            target_x = state.snakes[target_snake].body.head_x;
+            target_y = state.snakes[target_snake].body.head_y;
+            break;
+        }
+        case MOVETYPE_TAIL:
+        {
+            target_x = state.snakes[target_snake].body.tail_x;
+            target_y = state.snakes[target_snake].body.tail_y;
+            break;
+        }
+        case MOVETYPE_FIXED:
+        {
+            if (invalid_move(snake.last_direction, next_move))
+            {
+                target_x = curr_x;
+                target_y = curr_y;
+                break;
+            }
+            if (PositionSolid(state, curr_x+DX[next_move], curr_y+DY[next_move], pow_solid))
+                break;
+            //Valid move, return
+            snake.next_direction = next_move;
+            return;
+        }
+    }
+
+    int32_t best_move = -1;
+    for (int i=0; i<4; i++)
+    {
+        next_move = MOVE_PREF_LOOKUP[preference][i];
+        if (invalid_move(snake.last_direction, next_move))
+            continue;
+        if (PositionSolid(state, curr_x+DX[next_move], curr_y+DY[next_move], pow_solid))
+            continue;
+        
+        //Check if goes closer
+        if (abs(target_y - curr_y) > abs(target_y - curr_y - DY[next_move]))
+        {
+            snake.next_direction = next_move;
+            return;
+        }
+        if (abs(target_x - curr_x) > abs(target_x - curr_x - DX[next_move]))
+        {
+            snake.next_direction = next_move;
+            return;
+        }
+        if (best_move<0)
+            best_move = next_move;
+    }
+
+    if (best_move >= 0)
+    {
+        snake.next_direction = best_move;
+        return;
+    }
+
+    //If no move, retest with power as not solid
+
+    if (!pow_solid) return; //No moves
+
+    for (int i=0; i<4; i++)
+    {
+        next_move = MOVE_PREF_LOOKUP[preference][i];
+        if (invalid_move(snake.last_direction, next_move))
+            continue;
+        if (PositionSolid(state, curr_x+DX[next_move], curr_y+DY[next_move], false))
+            continue;
+        
+        //Check if goes closer
+        if (abs(target_y - curr_y) > abs(target_y - curr_y - DY[next_move]))
+        {
+            snake.next_direction = next_move;
+            return;
+        }
+        if (abs(target_x - curr_x) > abs(target_x - curr_x - DX[next_move]))
+        {
+            snake.next_direction = next_move;
+            return;
+        }
+        if (best_move<0)
+            best_move = next_move;
+    }
+
+    if (best_move >= 0) //Can eat, go there
+    {
+        snake.next_direction = best_move;
+        return;
+    }
+    //No moves, don't change
 }
