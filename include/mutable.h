@@ -3,48 +3,128 @@
 
 using namespace std;
 
-//TODO make intermediate representation
-//Remove last move -> substract 1 to first or delete (keep first hardcoded move)
 //TODO simple interpreter of moves (based on state)
-
-//Targets with limit, margin move priorities, consider power as solid
-//Target OWN snake tail
-//Target snake head (any)
 
 #include "constants.h"
 #include "random.h"
 #include "state.h"
 
-//Move mask 2 bits
-//Power solid 1 bit
-//Margin 4 bits
-//Snake ID 3 bits
-//Move 2 bits
-// target x,y: 6+6 bits (8)
+constexpr uint32_t MOVETYPE_FIXED = 0;
+constexpr uint32_t MOVETYPE_TARGET = 1;
+constexpr uint32_t MOVETYPE_TAIL = 2;
+constexpr uint32_t MOVETYPE_HEAD = 3;
 
-//  -0: target
-//  -1: tail (rest of mask = snake id)
-//  -2: head (rest of mask = snake id)
-//  -3: fixed move (rest of mask = move)
-//Margin (4 bits)
 struct MutableList
 {
-    uint32_t items[MAX_MLIST_ITEMS];
+    uint32_t items[MAX_PLAYER_SNAKES][MAX_MLIST_ITEMS];
     float heuristic; //To store best
 
+    static constexpr uint32_t MASK_TARGET    = 0x3F; // 6 bits
+    static constexpr uint32_t MASK_MOVE_TYPE = 0x03; // 2 bits
+    static constexpr uint32_t MASK_POWER     = 0x01; // 1 bit
+    static constexpr uint32_t MASK_GREEDY    = 0x01; // 1 bit
+    static constexpr uint32_t MASK_MARGIN    = 0x0F; // 4 bits
+    static constexpr uint32_t MASK_SNAKE_ID  = 0x07; // 3 bits
+    static constexpr uint32_t MASK_MOVE      = 0x03; // 2 bits
+    static constexpr uint32_t MASK_PREF      = 0x1F; // 5 bits
+
+    //Shift X = 0
+    static constexpr uint32_t SHIFT_Y         = 6;
+    static constexpr uint32_t SHIFT_MOVE_TYPE = 12;
+    static constexpr uint32_t SHIFT_POWER     = 14;
+    static constexpr uint32_t SHIFT_GREEDY    = 15;
+    static constexpr uint32_t SHIFT_MARGIN    = 16;
+    static constexpr uint32_t SHIFT_SNAKE_ID  = 20;
+    static constexpr uint32_t SHIFT_MOVE      = 23;
+    static constexpr uint32_t SHIFT_PREF      = 25;
+
+    inline uint32_t get_target_x(int snk, int idx) const     { return items[snk][idx] & MASK_TARGET; }
+    inline uint32_t get_target_y(int snk, int idx) const     { return (items[snk][idx] >> SHIFT_Y) & MASK_TARGET; }
+    inline uint32_t get_move_type(int snk, int idx) const    { return (items[snk][idx] >> SHIFT_MOVE_TYPE) & MASK_MOVE_TYPE; }
+    inline bool     get_power_solid(int snk, int idx) const  { return (items[snk][idx] >> SHIFT_POWER) & MASK_POWER; }
+    inline bool     get_greedy(int snk, int idx) const       { return (items[snk][idx] >> SHIFT_GREEDY) & MASK_GREEDY; }
+    inline uint32_t get_margin(int snk, int idx) const       { return (items[snk][idx] >> SHIFT_MARGIN) & MASK_MARGIN; }
+    inline uint32_t get_snake_id(int snk, int idx) const     { return (items[snk][idx] >> SHIFT_SNAKE_ID) & MASK_SNAKE_ID; }
+    inline uint32_t get_move(int snk, int idx) const         { return (items[snk][idx] >> SHIFT_MOVE) & MASK_MOVE; }
+    inline uint32_t get_preference(int snk, int idx) const   { return (items[snk][idx] >> SHIFT_PREF) & MASK_PREF; }
+
+    inline void set_target_x(int snk, int idx, uint32_t v)
+        { items[snk][idx] = (items[snk][idx] & ~(MASK_TARGET)) | (v & MASK_TARGET); }
+    inline void set_target_y(int snk, int idx, uint32_t v)
+        { items[snk][idx] = (items[snk][idx] & ~(MASK_TARGET << SHIFT_Y)) | ((v & MASK_TARGET) << SHIFT_Y); }
+    inline void set_move_type(int snk, int idx, uint32_t v)
+        { items[snk][idx] = (items[snk][idx] & ~(MASK_MOVE_TYPE << SHIFT_MOVE_TYPE)) | ((v & MASK_MOVE_TYPE) << SHIFT_MOVE_TYPE); }
+    inline void set_power_solid(int snk, int idx, bool v)
+        { items[snk][idx] = (items[snk][idx] & ~(MASK_POWER << SHIFT_POWER)) | ((static_cast<uint32_t>(v) & MASK_POWER) << SHIFT_POWER); }
+    inline void set_greedy(int snk, int idx, bool v)
+        { items[snk][idx] = (items[snk][idx] & ~(MASK_GREEDY << SHIFT_GREEDY)) | ((static_cast<uint32_t>(v) & MASK_GREEDY) << SHIFT_GREEDY); }
+    inline void set_margin(int snk, int idx, uint32_t v)
+        { items[snk][idx] = (items[snk][idx] & ~(MASK_MARGIN << SHIFT_MARGIN)) | ((v & MASK_MARGIN) << SHIFT_MARGIN); }
+    inline void set_snake_id(int snk, int idx, uint32_t v)
+        { items[snk][idx] = (items[snk][idx] & ~(MASK_SNAKE_ID << SHIFT_SNAKE_ID)) | ((v & MASK_SNAKE_ID) << SHIFT_SNAKE_ID); }
+    inline void set_move(int snk, int idx, uint32_t v)
+        { items[snk][idx] = (items[snk][idx] & ~(MASK_MOVE << SHIFT_MOVE)) | ((v & MASK_MOVE) << SHIFT_MOVE); }
+    inline void set_preference(int snk, int idx, uint32_t v)
+        { items[snk][idx] = (items[snk][idx] & ~(MASK_PREF << SHIFT_PREF)) | ((v & MASK_PREF) << SHIFT_PREF); }
+    
+    inline void set_random(int snk, int idx) { items[snk][idx] = (xorshift32()&0xffffffff); }
+
     void RemoveLastMove();
-    //TODO initialize
+    void InitializeRandom();
 };
 
 void MutableList::RemoveLastMove()
 {
-    //Displace list
+    for (int s=0; s<MAX_PLAYER_SNAKES; s++)
+    {
+        //Ignore hardcoded move
+        //Margin 0 means 1 move (0 moves would not make sense)
+        uint32_t margin = get_margin(s, 1);
+
+        if (margin<1) //No moves left, displace list
+        {
+            for (int i=1; i<MAX_MLIST_ITEMS-1; i++)
+                items[s][i] = items[s][i+1];
+            set_random(s, MAX_MLIST_ITEMS-1);
+        }
+        else
+        {
+            set_margin(s, 1, margin-1);
+        }
+    }
+}
+
+void MutableList::InitializeRandom()
+{
+    for (int s=0; s<MAX_PLAYER_SNAKES; s++)
+    {
+        //First item must be fixed move
+        set_random(s, 0);
+        set_move_type(s, 0, MOVETYPE_FIXED);
+        for (int i=1; i<MAX_MLIST_ITEMS; i++)
+            set_random(s, i);
+    }
 }
 
 int Mutate(MutableList &move_list, int mut_amount, int move_limit)
 {
     uint64_t lowest_index = 0;
 
+    //TODO
 
     return lowest_index;
+}
+
+//Invert mutable list left/right moves
+MutableList InvertMutableList(const MutableList &move_list)
+{
+    MutableList inverted = move_list;
+
+    //TODO see how to invert moves involving snakes (can invert index?)
+    //TODO remake with new mutations
+    // for (int s=0; s<MAX_PLAYER_SNAKES; s++)
+    // for (int m=0; m<ML_S; m++)
+    //     inverted.moves[s][m] = invert_lr(inverted.moves[s][m]);
+
+    return inverted;
 }

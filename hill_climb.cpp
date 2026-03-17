@@ -25,8 +25,7 @@ int game_turn;
 
 State cache_states[LIMIT_MOVES];
 //To avoid recalculations from state caches
-float cumm_own_heuristic[LIMIT_MOVES];
-float cumm_riv_heuristic[LIMIT_MOVES];
+float cache_heuristic[LIMIT_MOVES];
 
 float CalculateScoreDiff(State &st)
 {
@@ -49,14 +48,12 @@ void InitStateCache()
 {
     cache_states[0] = current_state;
     float sc_diff = CalculateScoreDiff(cache_states[0]);
-    cumm_own_heuristic[0] = sc_diff;
-    cumm_riv_heuristic[0] = -sc_diff;
+    cache_heuristic[0] = sc_diff;
 }
 
 void EvaluateCandidates(MutableList &own_moves, MutableList &rival_moves, const int first_index, const int rolling_window)
 {
-    float own_eval = cumm_own_heuristic[first_index];
-    float riv_eval = cumm_riv_heuristic[first_index];
+    float eval_score = cache_heuristic[first_index];
     
     //TODO index in mutable list? (in class? Or outside?)
 
@@ -64,10 +61,11 @@ void EvaluateCandidates(MutableList &own_moves, MutableList &rival_moves, const 
     {
         //TODO perform moves
         //TODO set cummulative heuristic
+        //Break if terminal state
     }
 
-    own_moves.heuristic = own_eval;
-    rival_moves.heuristic = riv_eval;
+    own_moves.heuristic = eval_score;
+    rival_moves.heuristic = -eval_score;
 }
 
 void AdversarialHillClimbing(uint64_t time_limit_mcs)
@@ -83,6 +81,8 @@ void AdversarialHillClimbing(uint64_t time_limit_mcs)
     {
         int rolling_window = (rw_i+1) * ROLLING_WINDOW_STEP;
         uint64_t step_limit = start_time + (rw_i+1) * (time_limit_mcs-start_time) / TOTAL_RW_STEPS;
+
+        //TODO reduce max mutation amounts inside each rolling window (check time)
 
         while (T_DURATION(turn_start, T_NOW) < step_limit)
         {
@@ -105,7 +105,7 @@ void AdversarialHillClimbing(uint64_t time_limit_mcs)
                 if (own_candidate.heuristic > player_list.heuristic)
                 {
                     player_list = own_candidate;
-                    rival_list.heuristic = riv_candidate.heuristic; //Did not change
+                    rival_list.heuristic = riv_candidate.heuristic; //Did not change list
                 }
             }
             else
@@ -114,7 +114,7 @@ void AdversarialHillClimbing(uint64_t time_limit_mcs)
                 if (riv_candidate.heuristic > rival_list.heuristic)
                 {
                     rival_list = riv_candidate;
-                    player_list.heuristic = own_candidate.heuristic; //Did not change
+                    player_list.heuristic = own_candidate.heuristic; //Did not change list
                 }
             }
             
@@ -135,8 +135,8 @@ void InitializeMoveList(MutableList &move_list, uint64_t time_limit_mcs)
     uint32_t iterations = 0;
     uint64_t start_time = T_DURATION(turn_start, T_NOW);
 
-    MutableList empty_rival; //TODO initialize if needed, only UP moves
-    //TODO random initialize own candidate (all moves)
+    MutableList empty_rival = {}; //Zero init, fixed UP move
+    move_list.InitializeRandom();
     //Initialize state cache
     InitStateCache();
     EvaluateCandidates(player_list, empty_rival, 0, LIMIT_MOVES);
@@ -145,6 +145,8 @@ void InitializeMoveList(MutableList &move_list, uint64_t time_limit_mcs)
     {
         int rolling_window = (rw_i+1) * ROLLING_WINDOW_STEP;
         uint64_t step_limit = start_time + (rw_i+1) * (time_limit_mcs-start_time) / TOTAL_RW_STEPS;
+
+        //TODO reduce max mutation amounts inside each rolling window (check time)
 
         while (T_DURATION(turn_start, T_NOW) < step_limit)
         {
@@ -166,20 +168,6 @@ void InitializeMoveList(MutableList &move_list, uint64_t time_limit_mcs)
     oss << "[PDATA]["<<game_turn<<"] init_score = "<<fixed<<setprecision(3)<<player_list.heuristic<<endl;
     oss << "[PDATA]["<<game_turn<<"] iterations_init = "<<iterations;
     cerr<<oss.str()<<endl;
-}
-
-//Invert mutable list left/right moves
-MutableList InvertMutableList(const MutableList &move_list)
-{
-    MutableList inverted = move_list;
-
-    //TODO see how to invert moves involving snakes (can invert index?)
-    //TODO remake with new mutations
-    // for (int s=0; s<MAX_PLAYER_SNAKES; s++)
-    // for (int m=0; m<ML_S; m++)
-    //     inverted.moves[s][m] = invert_lr(inverted.moves[s][m]);
-
-    return inverted;
 }
 
 void InitializeTurn(const State &current_state)
