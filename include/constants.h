@@ -40,9 +40,7 @@ constexpr int ROLLING_WINDOW_STEP = 10;
 constexpr int TOTAL_RW_STEPS = LIMIT_MOVES/ROLLING_WINDOW_STEP;
 constexpr int TOTAL_STATES = 201; //Includes starting position
 
-//Exponents in score decay (could test e^-hx instead of 1/x^h?)
-constexpr float HEURISTIC_MAX_EXP = 1.5f;
-constexpr float HEURISTIC_MIN_EXP = 0.5f;
+constexpr float DECAY_TARGET = 0.02f; // The weight at t=rolling window
 
 constexpr int MAX_MLIST_ITEMS = 30;
 constexpr uint64_t MIN_MUTATIONS = 1;
@@ -84,19 +82,22 @@ uint32_t MOVE_PREF_LOOKUP[32][4] =
     {D_DOWN, D_RIGHT, D_LEFT, D_UP}, {D_DOWN, D_LEFT, D_RIGHT, D_UP},
 };
 
-//Exponential decays
 constexpr array<array<float, LIMIT_MOVES>, TOTAL_RW_STEPS> generate_decay_table()
 {
     array<array<float, LIMIT_MOVES>, TOTAL_RW_STEPS> table{};
+    
+    const float lnK = logf(DECAY_TARGET); 
+
     for (int s = 0; s < TOTAL_RW_STEPS; ++s)
     {
         float horizon = static_cast<float>((s + 1) * ROLLING_WINDOW_STEP);
+        
         for (int t = 0; t < LIMIT_MOVES; ++t)
         {
-            // e^(-t/horizon)
-            // Note: If your compiler complains about expf, 
-            // use __builtin_expf or a manual Taylor series.
-            table[s][t] = expf(-(static_cast<float>(t) / horizon));
+            // Formula: exp( (t / horizon) * ln(K) )
+            // Result: When t=0, exp(0) = 1.0
+            // Result: When t=horizon, exp(lnK) = K
+            table[s][t] = expf((static_cast<float>(t) / horizon) * lnK);
         }
     }
     return table;
