@@ -3,8 +3,6 @@
 
 using namespace std;
 
-//TODO simple interpreter of moves (based on state)
-
 #include "constants.h"
 #include "random.h"
 #include "state.h"
@@ -99,9 +97,7 @@ void MutableList::InitializeRandom()
     for (int s=0; s<MAX_PLAYER_SNAKES; s++)
     {
         //First item must be fixed move
-        set_random(s, 0);
-        set_move_type(s, 0, MOVETYPE_FIXED);
-        set_move(s, 0, D_UP); //To avoid invalids
+        items[s][0] = 0; //Zero initialize (1 UP move)
         for (int i=1; i<MAX_MLIST_ITEMS; i++)
             set_random(s, i);
     }
@@ -126,7 +122,7 @@ MutableList InvertMutableList(const MutableList &move_list)
     {
         //Invert snake ref
         uint32_t snake_id = inverted.get_snake_id(s, m);
-        inverted.set_snake_id(s, m, (snake_id+SNAKES_PER_PLAYER)%SNAKES_PER_PLAYER);
+        inverted.set_snake_id(s, m, (snake_id+SNAKES_PER_PLAYER)%(SNAKES_PER_PLAYER * 2));
 
         //Invert fixed move
         uint32_t move = inverted.get_move(s, m);
@@ -148,13 +144,13 @@ MutableList InvertMutableList(const MutableList &move_list)
 
 inline bool PositionSolid(const State &state, int px, int py, bool power_solid)
 {
+    if (px < 0 || px >= 64 || py < 0 || py >= 64) return true;
     uint64_t solid_mask = grid_columns[px] | state.all_snake_bitmask[px];
     if (power_solid) solid_mask |= state.power_bitmask[px];
     
     return (solid_mask >> py) & 1ULL;
 }
 
-//TODO review this function
 void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id, const MutableList &move_list)
 {
     //Move margin checked outside
@@ -179,12 +175,16 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
     {
         case MOVETYPE_HEAD:
         {
+            if ((state.alive_snake_mask&(1U<<target_snake))==0)
+                break; //Dead snake
             target_x = state.snakes[target_snake].body.head_x;
             target_y = state.snakes[target_snake].body.head_y;
             break;
         }
         case MOVETYPE_TAIL:
         {
+            if ((state.alive_snake_mask&(1U<<target_snake))==0)
+                break; //Dead snake
             target_x = state.snakes[target_snake].body.tail_x;
             target_y = state.snakes[target_snake].body.tail_y;
             break;
@@ -193,6 +193,7 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
         {
             if (invalid_move(snake.last_direction, next_move))
             {
+                //Force to pick first valid move (all have diff 1)
                 target_x = curr_x;
                 target_y = curr_y;
                 break;
