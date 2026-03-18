@@ -69,6 +69,7 @@ struct MutableList
 
     void RemoveLastMove();
     void InitializeRandom();
+    int GetItemFromMoveTick(const int snk, const int target_tick, int &first_tick) const;
 
     inline void MutateRandom(int snk, int idx);
     inline void MutateDrift(int snk, int idx);
@@ -107,6 +108,22 @@ void MutableList::InitializeRandom()
         for (int i=0; i<MAX_MLIST_ITEMS; i++)
             set_random(s, i);
     }
+}
+
+//Returns item index with move, and first tick of the move item
+int MutableList::GetItemFromMoveTick(const int snk, const int target_tick, int &first_tick) const
+{
+    first_tick = 0;
+    // Find which item corresponds to the target_tick
+    for (int i = 0; i < MAX_MLIST_ITEMS; i++)
+    {
+        int duration = get_margin(snk, i) + 1; 
+        if (first_tick + duration > target_tick || i == MAX_MLIST_ITEMS - 1)
+            return i; //Item index
+
+        first_tick += duration;
+    }
+    return MAX_MLIST_ITEMS-1; //Return last as fallback
 }
 
 void MutableList::MutateRandom(int snk, int idx)
@@ -236,7 +253,10 @@ int Mutate(MutableList &move_list, int mut_amount, int move_limit)
         int target_tick = randMod(move_limit);
 
         int current_tick = 0;
-        int selected_item = 0;
+        int selected_item = move_list.GetItemFromMoveTick(s, target_tick, current_tick);
+
+        if (current_tick < lowest_real_tick)
+            lowest_real_tick = current_tick;
 
         // Find which item corresponds to the target_tick
         for (int i = 0; i < MAX_MLIST_ITEMS; i++)

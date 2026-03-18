@@ -38,9 +38,10 @@ constexpr uint64_t INITIALIZE_TIME_MCS = 200'000; //Time to initialize mutable l
 constexpr int LIMIT_MOVES = 100; //Maximum simulation moves
 constexpr int ROLLING_WINDOW_STEP = 10;
 constexpr int TOTAL_RW_STEPS = LIMIT_MOVES/ROLLING_WINDOW_STEP;
-constexpr int TOTAL_STATES = 201; //Includes starting position
+constexpr int TOTAL_STATES = MAX_TURNS + 1; //Includes starting position
 
 constexpr float DECAY_TARGET = 0.02f; // The weight at t=rolling window
+constexpr float TERMINAL_SCORE = 20; // Weight of terminal score (added to score)
 
 constexpr int MAX_MLIST_ITEMS = 30;
 constexpr uint64_t MIN_MUTATIONS = 1;
