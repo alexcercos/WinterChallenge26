@@ -91,13 +91,19 @@ void AdversarialHillClimbing(uint64_t time_limit_mcs)
         int rolling_window = (rw_i+1) * ROLLING_WINDOW_STEP;
         uint64_t step_limit = start_time + (rw_i+1) * (time_limit_mcs-start_time) / TOTAL_RW_STEPS;
         uint64_t curr_time = T_DURATION(turn_start, T_NOW);
-        //TODO reduce max mutation amounts inside each rolling window (check time)
+        
+        uint64_t window_start_time = curr_time;
+        uint64_t window_duration = step_limit - window_start_time;
 
         while (curr_time < step_limit)
         {
             MutableList own_candidate = player_list;
             MutableList riv_candidate = rival_list;
-            int mut_amount = randMod(MAX_MUTATIONS-MIN_MUTATIONS+1) + MIN_MUTATIONS;
+
+            uint64_t time_remaining = step_limit - curr_time;
+            int current_max_mut = MIN_MUTATIONS + (MAX_MUTATIONS - MIN_MUTATIONS) * time_remaining / window_duration;
+
+            int mut_amount = randMod(current_max_mut-MIN_MUTATIONS+1) + MIN_MUTATIONS;
             int min_index;
     
             //Mutate one of them
@@ -111,7 +117,7 @@ void AdversarialHillClimbing(uint64_t time_limit_mcs)
             if (iterations&1==0)
             {
                 //Accept mutation
-                if (own_candidate.heuristic > player_list.heuristic)
+                if (own_candidate.heuristic >= player_list.heuristic)
                 {
                     player_list = own_candidate;
                     rival_list.heuristic = riv_candidate.heuristic; //Did not change list
@@ -120,7 +126,7 @@ void AdversarialHillClimbing(uint64_t time_limit_mcs)
             else
             {
                 //Accept mutation
-                if (riv_candidate.heuristic > rival_list.heuristic)
+                if (riv_candidate.heuristic >= rival_list.heuristic)
                 {
                     rival_list = riv_candidate;
                     player_list.heuristic = own_candidate.heuristic; //Did not change list
@@ -128,7 +134,8 @@ void AdversarialHillClimbing(uint64_t time_limit_mcs)
             }
             
             iterations++;
-            curr_time = T_DURATION(turn_start, T_NOW);
+            if ((iterations & 31) == 0) // Only check time every 32 loops
+                curr_time = T_DURATION(turn_start, T_NOW);
         }
     }
 
@@ -157,22 +164,28 @@ void InitializeMoveList(MutableList &move_list, uint64_t time_limit_mcs)
         uint64_t step_limit = start_time + (rw_i+1) * (time_limit_mcs-start_time) / TOTAL_RW_STEPS;
         uint64_t curr_time = T_DURATION(turn_start, T_NOW);
 
-        //TODO reduce max mutation amounts inside each rolling window (check time)
+        uint64_t window_start_time = curr_time;
+        uint64_t window_duration = step_limit - window_start_time;
 
         while (curr_time < step_limit)
         {
             MutableList own_candidate = player_list;
-            int mut_amount = randMod(MAX_MUTATIONS-MIN_MUTATIONS+1) + MIN_MUTATIONS;
+
+            uint64_t time_remaining = step_limit - curr_time;
+            int current_max_mut = MIN_MUTATIONS + (MAX_MUTATIONS - MIN_MUTATIONS) * time_remaining / window_duration;
+
+            int mut_amount = randMod(current_max_mut-MIN_MUTATIONS+1) + MIN_MUTATIONS;
             int min_index = Mutate(own_candidate, mut_amount, rolling_window);
     
             EvaluateCandidates(own_candidate, empty_rival, min_index, rolling_window);
             
             //Accept mutation
-            if (own_candidate.heuristic > player_list.heuristic)
+            if (own_candidate.heuristic >= player_list.heuristic)
                 player_list = own_candidate;
             
             iterations++;
-            curr_time = T_DURATION(turn_start, T_NOW);
+            if ((iterations & 31) == 0) // Only check time every 32 loops
+                curr_time = T_DURATION(turn_start, T_NOW);
         }
     }
 

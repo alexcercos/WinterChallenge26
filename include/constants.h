@@ -45,9 +45,8 @@ constexpr float HEURISTIC_MAX_EXP = 1.5f;
 constexpr float HEURISTIC_MIN_EXP = 0.5f;
 
 constexpr int MAX_MLIST_ITEMS = 30;
-constexpr int MIN_MUTATIONS = 2;
-constexpr int MAX_MUTATIONS = 10;
-constexpr int MUT_LENGTH = 10; //Limit used to swap/mutate consecutive
+constexpr uint64_t MIN_MUTATIONS = 1;
+constexpr uint64_t MAX_MUTATIONS = 10;
 
 constexpr int W_MUTATE_RANDOM   = 10; // Set random move
 constexpr int W_MUTATE_DRIFT    = 20; // Shift target
