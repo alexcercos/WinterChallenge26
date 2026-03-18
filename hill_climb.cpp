@@ -14,8 +14,6 @@ using namespace std::chrono;
 #include "include/state.h"
 #include "include/mutable.h"
 
-//TODO lookup exponent tables (limit moves*steps)
-
 //Variables
 
 MutableList player_list;

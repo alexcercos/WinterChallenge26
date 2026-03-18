@@ -291,7 +291,7 @@ void State::SimulateTurn()
         int16_t y = snakes[i].body.head_y;
         x+=DX[snakes[i].next_direction];
         y+=DY[snakes[i].next_direction];
-        next_heads[i] = {clamp(x, 0, GRID_COLS-1), clamp(y,0,63)};
+        next_heads[i] = make_pair(clamp(x, int16_t(0), int16_t(GRID_COLS-1)), clamp(y,int16_t(0),int16_t(63)));
         if (dbg) cerr<<"M: Snake "<<i<<" "<<DNAME[snakes[i].next_direction]<<" next head (wo/clamp): "<<x-X_DISP<<","<<y-Y_DISP<<endl;
     }
 
@@ -318,7 +318,7 @@ void State::SimulateTurn()
             UpdateScore(i, 1);
 
             //Insert new item
-            eaten[total_eats] = {x,y}; 
+            eaten[total_eats] = make_pair(x,y); 
             total_eats++;
 
             for (int e=0; e<total_eats-1; e++)
