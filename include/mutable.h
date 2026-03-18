@@ -69,25 +69,33 @@ struct MutableList
 
     void RemoveLastMove();
     void InitializeRandom();
+
+    inline void MutateRandom(int snk, int idx);
+    inline void MutateDrift(int snk, int idx);
+    inline void MutateMargin(int snk, int idx);
+    inline void MutatePreference(int snk, int idx);
+    inline void MutateGreedy(int snk, int idx);
+    inline void MutatePowerSolid(int snk, int idx);
+    inline void MutateDelete(int snk, int idx);
+    inline void MutateInsert(int snk, int idx);
+    inline void MutateInterpolate(int snk, int idx);
 };
 
 void MutableList::RemoveLastMove()
 {
     for (int s=0; s<MAX_PLAYER_SNAKES; s++)
     {
-        //Ignore hardcoded move
-        //Margin 0 means 1 move (0 moves would not make sense)
-        uint32_t margin = get_margin(s, 1);
+        uint32_t margin = get_margin(s, 0);
 
         if (margin<1) //No moves left, displace list
         {
-            for (int i=1; i<MAX_MLIST_ITEMS-1; i++)
+            for (int i=0; i<MAX_MLIST_ITEMS-1; i++)
                 items[s][i] = items[s][i+1];
             set_random(s, MAX_MLIST_ITEMS-1);
         }
         else
         {
-            set_margin(s, 1, margin-1);
+            set_margin(s, 0, margin-1);
         }
     }
 }
@@ -96,20 +104,177 @@ void MutableList::InitializeRandom()
 {
     for (int s=0; s<MAX_PLAYER_SNAKES; s++)
     {
-        //First item must be fixed move
-        items[s][0] = 0; //Zero initialize (1 UP move)
-        for (int i=1; i<MAX_MLIST_ITEMS; i++)
+        for (int i=0; i<MAX_MLIST_ITEMS; i++)
             set_random(s, i);
     }
 }
 
+void MutableList::MutateRandom(int snk, int idx)
+{
+    set_random(snk, idx);
+}
+
+void MutableList::MutateDrift(int snk, int idx)
+{
+    int tx = get_target_x(snk, idx);
+    int ty = get_target_y(snk, idx);
+    tx = clamp(tx + int(randMod(CMUT_MAXDRIFT*2+1) - CMUT_MAXDRIFT), 0, 63);
+    ty = clamp(ty + int(randMod(CMUT_MAXDRIFT*2+1) - CMUT_MAXDRIFT), 0, 63);
+    set_target_x(snk, idx, tx);
+    set_target_y(snk, idx, ty);
+}
+
+void MutableList::MutateMargin(int snk, int idx)
+{
+    // Time Shifting (Margin adjust)
+    int margin = get_margin(snk, idx);
+    if (margin > 0 && (randMod(2) == 0))
+        set_margin(snk, idx, margin - 1);
+    else if (margin < 15) 
+        set_margin(snk, idx, margin + 1);
+}
+
+void MutableList::MutatePreference(int snk, int idx)
+{
+    uint32_t pref = randMod(32);
+    set_preference(snk, idx, pref);
+    //Update move too
+    set_move(snk, idx, MOVE_PREF_LOOKUP[pref][0]);
+}
+
+void MutableList::MutateGreedy(int snk, int idx)
+{
+    bool greedy = get_greedy(snk, idx);
+    set_greedy(snk, idx, !greedy);
+}
+
+void MutableList::MutatePowerSolid(int snk, int idx)
+{
+    bool pw_solid = get_power_solid(snk, idx);
+    set_power_solid(snk, idx, !pw_solid);
+}
+
+void MutableList::MutateDelete(int snk, int idx)
+{
+    for (int k = idx; k < MAX_MLIST_ITEMS - 1; k++)
+    {
+        items[snk][k] = items[snk][k+1];
+    }
+    // Randomize last
+    set_random(snk, MAX_MLIST_ITEMS - 1);
+}
+
+void MutableList::MutateInsert(int snk, int idx)
+{
+    if (idx >= MAX_MLIST_ITEMS - 1) 
+    {
+        //Fallback, cannot insert at end
+        set_random(snk, idx);
+        return;
+    }
+    
+    //Insert random
+    // Shift array to the right
+    for (int k = MAX_MLIST_ITEMS - 1; k > idx; k--)
+        items[snk][k] = items[snk][k-1];
+    
+    set_random(snk, idx);
+}
+
+void MutableList::MutateInterpolate(int snk, int idx)
+{
+    if (idx >= MAX_MLIST_ITEMS - 1) 
+    {
+        //Fallback
+        set_random(snk, idx);
+        return;
+    }
+
+    // Shift array to the right
+    for (int k = MAX_MLIST_ITEMS - 1; k > idx; k--)
+        items[snk][k] = items[snk][k-1];
+
+    // Split the margin to create a waypoint
+    uint32_t next_margin = get_margin(snk, idx + 1);
+    if (next_margin > 0)
+    {
+        uint32_t half = next_margin / 2;
+        set_margin(snk, idx + 1, next_margin - half);
+        set_margin(snk, idx, half);
+        
+        // Drift the target of the new inserted waypoint slightly
+        int tx = get_target_x(snk, idx);
+        int ty = get_target_y(snk, idx);
+        set_target_x(snk, idx, clamp(tx + int(randMod(CMUT_MAXDRIFT*2+1) - CMUT_MAXDRIFT), 0, 63));
+        set_target_y(snk, idx, clamp(ty + int(randMod(CMUT_MAXDRIFT*2+1) - CMUT_MAXDRIFT), 0, 63));
+    }
+    else
+    {
+        set_random(snk, idx); // Fallback if margin was 0
+    }
+}
+
+
+//Cummulative mutation weights (for if-else)
+constexpr int CWM1_RANDOM   =                 W_MUTATE_RANDOM;
+constexpr int CWM2_DRIFT    = CWM1_RANDOM   + W_MUTATE_DRIFT;
+constexpr int CWM3_MARGIN   = CWM2_DRIFT    + W_MUTATE_MARGIN;
+constexpr int CWM4_PREF     = CWM3_MARGIN   + W_MUTATE_PREF;
+constexpr int CWM5_GREEDY   = CWM4_PREF     + W_MUTATE_GREEDY;
+constexpr int CWM6_PW_SOLID = CWM5_GREEDY   + W_MUTATE_PW_SOLID;
+constexpr int CWM7_DELETE   = CWM6_PW_SOLID + W_MUTATE_DELETE;
+constexpr int CWM8_INSERT   = CWM7_DELETE   + W_MUTATE_INSERT;
+constexpr int CWM_TOTAL_W   = CWM8_INSERT   + W_MUTATE_INTERP;
+
 int Mutate(MutableList &move_list, int mut_amount, int move_limit)
 {
-    uint64_t lowest_index = 0;
+    int lowest_real_tick = move_limit;
 
-    //TODO
+    for (int m = 0; m < mut_amount; m++)
+    {
+        int s = randMod(SNAKES_PER_PLAYER);
+        int target_tick = randMod(move_limit);
 
-    return lowest_index;
+        int current_tick = 0;
+        int selected_item = 0;
+
+        // Find which item corresponds to the target_tick
+        for (int i = 0; i < MAX_MLIST_ITEMS; i++)
+        {
+            int duration = move_list.get_margin(s, i) + 1; 
+            if (current_tick + duration > target_tick || i == MAX_MLIST_ITEMS - 1)
+            {
+                selected_item = i;
+                if (current_tick < lowest_real_tick)
+                    lowest_real_tick = current_tick;
+                break;
+            }
+            current_tick += duration;
+        }
+
+        int mut_type = randMod(CWM_TOTAL_W);
+
+        if (mut_type < CWM1_RANDOM)
+            move_list.MutateRandom(s, selected_item);
+        else if (mut_type < CWM2_DRIFT)
+            move_list.MutateDrift(s, selected_item);
+        else if (mut_type < CWM3_MARGIN)
+            move_list.MutateMargin(s, selected_item);
+        else if (mut_type < CWM4_PREF)
+            move_list.MutatePreference(s, selected_item);
+        else if (mut_type < CWM5_GREEDY)
+            move_list.MutateGreedy(s, selected_item);
+        else if (mut_type < CWM6_PW_SOLID)
+            move_list.MutatePowerSolid(s, selected_item);
+        else if (mut_type < CWM7_DELETE)
+            move_list.MutateDelete(s, selected_item);
+        else if (mut_type < CWM8_INSERT)
+            move_list.MutateInsert(s, selected_item);
+        else // INTERP
+            move_list.MutateInterpolate(s, selected_item);
+    }
+
+    return lowest_real_tick;
 }
 
 //Invert mutable list left/right moves

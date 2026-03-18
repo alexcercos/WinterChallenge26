@@ -21,9 +21,9 @@ using namespace std::chrono;
 State current_state;
 MutableList player_list;
 MutableList rival_list;
-int game_turn;
+int game_turn = 0;
 
-State cache_states[LIMIT_MOVES];
+State cache_states[TOTAL_STATES];
 //To avoid recalculations from state caches
 float cache_heuristic[LIMIT_MOVES];
 

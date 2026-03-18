@@ -38,6 +38,7 @@ constexpr uint64_t INITIALIZE_TIME_MCS = 200'000; //Time to initialize mutable l
 constexpr int LIMIT_MOVES = 100; //Maximum simulation moves
 constexpr int ROLLING_WINDOW_STEP = 10;
 constexpr int TOTAL_RW_STEPS = LIMIT_MOVES/ROLLING_WINDOW_STEP;
+constexpr int TOTAL_STATES = 201; //Includes starting position
 
 //Exponents in score decay (could test e^-hx instead of 1/x^h?)
 constexpr float HEURISTIC_MAX_EXP = 1.5f;
@@ -48,6 +49,17 @@ constexpr int MIN_MUTATIONS = 2;
 constexpr int MAX_MUTATIONS = 10;
 constexpr int MUT_LENGTH = 10; //Limit used to swap/mutate consecutive
 
+constexpr int W_MUTATE_RANDOM   = 10; // Set random move
+constexpr int W_MUTATE_DRIFT    = 20; // Shift target
+constexpr int W_MUTATE_MARGIN   = 20; // Shift move margin
+constexpr int W_MUTATE_PREF     = 15; // Change move preference
+constexpr int W_MUTATE_GREEDY   =  5; // Flip greedy bit
+constexpr int W_MUTATE_PW_SOLID =  5; // Flip power-as-solid bit
+constexpr int W_MUTATE_DELETE   = 10; // Delete move
+constexpr int W_MUTATE_INSERT   = 10; // Insert random move
+constexpr int W_MUTATE_INTERP   =  5; // Insert interpolated move
+
+constexpr int CMUT_MAXDRIFT = 2; //Maximum target drift in either direction
 
 //LOOKUPS
 
