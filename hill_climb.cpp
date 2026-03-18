@@ -141,9 +141,9 @@ void AdversarialHillClimbing(uint64_t time_limit_mcs)
 
 
     ostringstream oss;
-    oss << "[PDATA]["<<game_turn<<"] iterations_hc = "<<iterations;
     oss << "[PDATA]["<<game_turn<<"] own_h = "<<fixed<<setprecision(3)<<player_list.heuristic<<endl;
     oss << "[PDATA]["<<game_turn<<"] riv_h = "<<fixed<<setprecision(3)<<rival_list.heuristic<<endl;
+    oss << "[PDATA]["<<game_turn<<"] iterations_hc = "<<iterations;
     cerr<<oss.str()<<endl;
 }
 
