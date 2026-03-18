@@ -608,9 +608,9 @@ uint64_t State::HashState() const
         hash *= FNV_PRIME;
         hash ^= uint64_t(snakes[i].body.tail_y);
         hash *= FNV_PRIME;
-        for (int p=0; p<4; p++)
+        for (int x=snakes[i].min_w; x <= snakes[i].max_w; x++)
         {
-            hash ^= uint64_t(snakes[i].body.moves[p]);
+            hash ^= uint64_t(snakes[i].mask[x]);
             hash *= FNV_PRIME;
         }
         hash ^= uint64_t(snakes[i].body.head_x);
