@@ -18,13 +18,12 @@ using namespace std::chrono;
 
 //Variables
 
-State current_state;
 MutableList player_list;
 MutableList rival_list;
 int game_turn = 0;
 
-State cache_states[TOTAL_STATES];
-//To avoid recalculations from state caches
+State state_list[TOTAL_STATES]; //Current and cached (all turns)
+//To avoid recalculations from state lists
 float cache_heuristic[LIMIT_MOVES];
 
 inline float CalculateScoreDiff(State &st)
@@ -40,14 +39,25 @@ inline float CalculateScoreDiff(State &st)
 
 void ExecuteActions(const State &current_state, MutableList &best_action)
 {
-    //TODO keep initial hardcoded action in mutate list, use directly
-    cout<<"WAIT"<<endl;
+    string command_str;
+    bool printed = false;
+    for (int s=0; s<SNAKES_PER_PLAYER*2; s++)
+    {
+        if (!IsPlayerSnake(s)) continue;
+        if ((current_state.alive_snake_mask&(1U<<s))==0)
+            continue;
+        
+        if (printed) command_str += ";";
+        printed = true;
+        command_str += ";" + to_string(s);
+        command_str += " " + string(DNAME[current_state.snakes[s].next_direction]);
+    }
+    cout<<command_str<<endl;
 }
 
 void InitStateCache()
 {
-    cache_states[0] = current_state;
-    float sc_diff = CalculateScoreDiff(cache_states[0]);
+    float sc_diff = CalculateScoreDiff(state_list[0]);
     cache_heuristic[0] = sc_diff;
 }
 
@@ -74,17 +84,16 @@ void AdversarialHillClimbing(uint64_t time_limit_mcs)
     uint64_t start_time = T_DURATION(turn_start, T_NOW);
 
     //Initialize
-    cache_states[0] = current_state;
     EvaluateCandidates(player_list, rival_list, 0, LIMIT_MOVES);
 
     for (int rw_i=0; rw_i<TOTAL_RW_STEPS; rw_i++)
     {
         int rolling_window = (rw_i+1) * ROLLING_WINDOW_STEP;
         uint64_t step_limit = start_time + (rw_i+1) * (time_limit_mcs-start_time) / TOTAL_RW_STEPS;
-
+        uint64_t curr_time = T_DURATION(turn_start, T_NOW);
         //TODO reduce max mutation amounts inside each rolling window (check time)
 
-        while (T_DURATION(turn_start, T_NOW) < step_limit)
+        while (curr_time < step_limit)
         {
             MutableList own_candidate = player_list;
             MutableList riv_candidate = rival_list;
@@ -119,6 +128,7 @@ void AdversarialHillClimbing(uint64_t time_limit_mcs)
             }
             
             iterations++;
+            curr_time = T_DURATION(turn_start, T_NOW);
         }
     }
 
@@ -145,10 +155,11 @@ void InitializeMoveList(MutableList &move_list, uint64_t time_limit_mcs)
     {
         int rolling_window = (rw_i+1) * ROLLING_WINDOW_STEP;
         uint64_t step_limit = start_time + (rw_i+1) * (time_limit_mcs-start_time) / TOTAL_RW_STEPS;
+        uint64_t curr_time = T_DURATION(turn_start, T_NOW);
 
         //TODO reduce max mutation amounts inside each rolling window (check time)
 
-        while (T_DURATION(turn_start, T_NOW) < step_limit)
+        while (curr_time < step_limit)
         {
             MutableList own_candidate = player_list;
             int mut_amount = randMod(MAX_MUTATIONS-MIN_MUTATIONS+1) + MIN_MUTATIONS;
@@ -161,6 +172,7 @@ void InitializeMoveList(MutableList &move_list, uint64_t time_limit_mcs)
                 player_list = own_candidate;
             
             iterations++;
+            curr_time = T_DURATION(turn_start, T_NOW);
         }
     }
 
@@ -170,19 +182,17 @@ void InitializeMoveList(MutableList &move_list, uint64_t time_limit_mcs)
     cerr<<oss.str()<<endl;
 }
 
-void InitializeTurn(const State &current_state)
+void InitializeTurn()
 {
-    //Assume rival list is valid (even if did not move as expected)
     rival_list.RemoveLastMove();
     player_list.RemoveLastMove();
-    //TODO make sure next move is valid (also when mutating it)
 }
 
 int main()
 {
     ReadGrid(); //timer start
     ReadSnakeIds();
-    current_state.ReadTurnInputs(false);
+    state_list[game_turn].ReadTurnInputs(false);
 
     seed = time(NULL);
 
@@ -192,21 +202,21 @@ int main()
     // - second phase -> start symmetric, store best combinations found for each counter-move (to reuse)
     AdversarialHillClimbing(FIRST_TURN_MCS);
 
-    ExecuteActions(current_state, player_list);
+    ExecuteActions(state_list[game_turn], player_list);
 
     while (1)
     {
         game_turn++;
-        State next_state = current_state;
+        State next_state = state_list[game_turn];
         next_state.ReadTurnInputs();
-        DeduceNextState(current_state, next_state);
-        InitializeTurn(current_state);
+        DeduceNextState(state_list[game_turn], next_state);
+        InitializeTurn();
         
         ostringstream ns_oss; ns_oss << "[PDATA]["<<game_turn<<"] deduce_mcs = "<<T_DURATION(turn_start, T_NOW);
         cerr<<ns_oss.str()<<endl;
 
         AdversarialHillClimbing(LIMIT_TURN_MCS);
 
-        ExecuteActions(current_state, player_list);
+        ExecuteActions(state_list[game_turn], player_list);
     }
 }
