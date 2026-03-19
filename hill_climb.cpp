@@ -95,14 +95,12 @@ void EvaluateCandidates(MutableList &own_moves, MutableList &rival_moves, const 
     if (sim_limit >= TOTAL_STATES) sim_limit = TOTAL_STATES - 1;
 
 
+    work_terminal = MAX_TURNS; //Clear before eval
+    work_state_list[sim_start] = state_list[sim_start];
     float eval_score = cache_heuristic[sim_start];
     work_cache_heuristic[sim_start] = eval_score;
 
-
-    work_terminal = MAX_TURNS; //Clear before eval
-    work_state_list[sim_start] = state_list[sim_start];
-
-    for (int m=sim_start + 1; m<sim_limit; m++)
+    for (int m=sim_start + 1; m<=sim_limit; m++)
     {
         //Set ALWAYS move in previous state cache (but simulate in next)
         for (int s=0; s<SNAKES_PER_PLAYER; s++)
@@ -111,11 +109,11 @@ void EvaluateCandidates(MutableList &own_moves, MutableList &rival_moves, const 
             int snk_index = s + PLAYER_ID*SNAKES_PER_PLAYER;
             assert(IsPlayerSnake(snk_index));
 
-            if ((state_list[m-1].alive_snake_mask&(1U<<snk_index))==0)
+            if ((work_state_list[m-1].alive_snake_mask&(1U<<snk_index))==0)
                 continue;
             int first_tick;
             int item_i = own_moves.GetItemFromMoveTick(s, m-game_turn, first_tick);
-            SetMoveFromMutableItem(state_list[m-1], snk_index, item_i, own_moves);
+            SetMoveFromMutableItem(work_state_list[m-1], snk_index, item_i, own_moves);
         }
         for (int s=0; s<SNAKES_PER_PLAYER; s++)
         {
@@ -123,14 +121,12 @@ void EvaluateCandidates(MutableList &own_moves, MutableList &rival_moves, const 
             int snk_index = s + (1-PLAYER_ID)*SNAKES_PER_PLAYER;
             assert(!IsPlayerSnake(snk_index));
 
-            if ((state_list[m-1].alive_snake_mask&(1U<<snk_index))==0)
+            if ((work_state_list[m-1].alive_snake_mask&(1U<<snk_index))==0)
                 continue;
             int first_tick;
             int item_i = rival_moves.GetItemFromMoveTick(s, m-game_turn, first_tick);
-            SetMoveFromMutableItem(state_list[m-1], snk_index, item_i, rival_moves);
+            SetMoveFromMutableItem(work_state_list[m-1], snk_index, item_i, rival_moves);
         }
-
-        if (m>=TOTAL_STATES) break;
 
         work_state_list[m] = work_state_list[m-1];
         work_state_list[m].SimulateTurn<false>();
@@ -155,8 +151,7 @@ void AdversarialHillClimbing(uint64_t time_limit_mcs)
     uint32_t iterations = 0;
     uint64_t start_time = T_DURATION(turn_start, T_NOW);
 
-    //Initialize
-    EvaluateCandidates(player_list, rival_list, 0, LIMIT_MOVES, 0);
+    //-removed here
 
     for (int rw_i=0; rw_i<TOTAL_RW_STEPS; rw_i++)
     {
@@ -166,6 +161,10 @@ void AdversarialHillClimbing(uint64_t time_limit_mcs)
         
         uint64_t window_start_time = curr_time;
         uint64_t window_duration = step_limit - window_start_time;
+
+        //Init heuristics for RW (all moves to avoid terminals)
+        EvaluateCandidates(player_list, rival_list, 0, LIMIT_MOVES, rw_i); //-added here
+        CommitToBest(game_turn, LIMIT_MOVES);
 
         while (curr_time < step_limit)
         {
@@ -231,8 +230,6 @@ void InitializeMoveList(MutableList &move_list, uint64_t time_limit_mcs)
 
     MutableList empty_rival = {}; //Zero init, fixed UP move
     move_list.InitializeRandom();
-    
-    EvaluateCandidates(player_list, empty_rival, 0, LIMIT_MOVES, 0);
 
     for (int rw_i=0; rw_i<TOTAL_RW_STEPS; rw_i++)
     {
@@ -242,6 +239,10 @@ void InitializeMoveList(MutableList &move_list, uint64_t time_limit_mcs)
 
         uint64_t window_start_time = curr_time;
         uint64_t window_duration = step_limit - window_start_time;
+
+        //Init heuristics for RW (all moves to avoid terminals)
+        EvaluateCandidates(player_list, empty_rival, 0, LIMIT_MOVES, rw_i);
+        CommitToBest(game_turn, LIMIT_MOVES);
 
         while (curr_time < step_limit)
         {
