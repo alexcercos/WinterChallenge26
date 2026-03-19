@@ -131,7 +131,8 @@ void EvaluateCandidates(MutableList &own_moves, MutableList &rival_moves, const 
         work_state_list[m] = work_state_list[m-1];
         work_state_list[m].SimulateTurn<false>();
         
-        eval_score += DECAY_LOOKUP[rw_i][m] * CalculateScoreDiff(work_state_list[m]);
+        eval_score += DECAY_LOOKUP[rw_i][m-game_turn] * CalculateScoreDiff(work_state_list[m]);
+
         work_cache_heuristic[m] = eval_score; //Cummulative heuristic
         
         //Break if terminal state
@@ -181,15 +182,11 @@ void AdversarialHillClimbing(uint64_t time_limit_mcs)
             int cap_rolling_window = min(current_terminal_index-game_turn, rolling_window);
     
             //Mutate one of them
-            if ((iterations&1)==0)
-                min_index = Mutate(own_candidate, mut_amount, cap_rolling_window);
-            else
-                min_index = Mutate(riv_candidate, mut_amount, cap_rolling_window);
-    
-            EvaluateCandidates(own_candidate, riv_candidate, min_index, rolling_window, rw_i);
-            
-            if ((iterations&1)==0)
+            if (player_list.heuristic < rival_list.heuristic)
             {
+                min_index = Mutate(own_candidate, mut_amount, cap_rolling_window);
+                EvaluateCandidates(own_candidate, riv_candidate, min_index, rolling_window, rw_i);
+
                 //Accept mutation
                 if (own_candidate.heuristic >= player_list.heuristic)
                 {
@@ -198,8 +195,11 @@ void AdversarialHillClimbing(uint64_t time_limit_mcs)
                     CommitToBest(game_turn + min_index, rolling_window);
                 }
             }
-            else
+            else //rival has less
             {
+                min_index = Mutate(riv_candidate, mut_amount, cap_rolling_window);
+                EvaluateCandidates(own_candidate, riv_candidate, min_index, rolling_window, rw_i);
+
                 //Accept mutation
                 if (riv_candidate.heuristic >= rival_list.heuristic)
                 {
