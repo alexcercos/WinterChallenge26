@@ -336,6 +336,52 @@ inline bool PositionSolid(const State &state, int px, int py, bool power_solid)
     return (solid_mask >> py) & 1ULL;
 }
 
+bool OverrideBounds(Snake &snake, int x, int y)
+{
+    if (x < BOUND_LIMIT)
+    {
+        if (!invalid_move(snake.last_direction, D_RIGHT))
+        {
+            snake.next_direction = D_RIGHT;
+            return true;
+        }
+        snake.next_direction = (y > 32) ? D_UP : D_DOWN;
+        return true;
+    }
+    if (x >= GRID_COLS - BOUND_LIMIT)
+    {
+        if (!invalid_move(snake.last_direction, D_LEFT))
+        {
+            snake.next_direction = D_LEFT;
+            return true;
+        }
+        snake.next_direction = (y > 32) ? D_UP : D_DOWN;
+        return true;
+    }
+    if (y < BOUND_LIMIT)
+    {
+        if (!invalid_move(snake.last_direction, D_DOWN))
+        {
+            snake.next_direction = D_DOWN;
+            return true;
+        }
+        snake.next_direction = (x > GRID_COLS/2) ? D_LEFT : D_RIGHT;
+        return true;
+    }
+    if (y >= 64 - BOUND_LIMIT)
+    {
+        if (!invalid_move(snake.last_direction, D_UP))
+        {
+            snake.next_direction = D_UP;
+            return true;
+        }
+        snake.next_direction = (x > GRID_COLS/2) ? D_LEFT : D_RIGHT;
+        return true;
+    }
+
+    return false;
+}
+
 void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id, const MutableList &move_list)
 {
     //Move margin checked outside
@@ -351,6 +397,10 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
     uint32_t target_snake = move_list.get_snake_id(snake_id, item_id);
     uint32_t next_move = move_list.get_move(snake_id, item_id);
     uint32_t preference = move_list.get_preference(snake_id, item_id);
+
+    //Avoid bounds
+    if (OverrideBounds(snake, curr_x, curr_y))
+        return;
 
     //Override
     if (is_greedy) pow_solid = false;
