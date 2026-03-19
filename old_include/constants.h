@@ -3,15 +3,17 @@
 
 using namespace std;
 
+//TODO remove
+#define constinit constexpr
+
 constexpr int MAX_PLAYER_SNAKES = 4;
-constexpr int MAX_WIDTH = 45; //Can go out of bounds though
-constexpr int MAX_HEIGHT = 30;
+constexpr int MAX_WIDTH = 44; //Can go out of bounds though
+constexpr int MAX_HEIGHT = 24;
 constexpr int MAX_TURNS = 200;
 
 constexpr int X_DISP = 10; //Displace in mask lookup position
-constexpr int Y_DISP = 64 - MAX_HEIGHT + 10; //Some margin for down-drops
+constexpr int Y_DISP = 64 - MAX_HEIGHT + 8; //Some margin for down-drops
 constexpr int GRID_COLS = 64; //For simmetry purposes
-constexpr int BOUND_LIMIT = 2; //Forbidden bounds in simulation (to avoid errors)
 
 constexpr uint32_t D_UP = 0;     // 00
 constexpr uint32_t D_DOWN = 1;   // 01

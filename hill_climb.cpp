@@ -8,11 +8,11 @@ using namespace std;
 using namespace std::chrono;
 // #define NDEBUG
 
-#include "include/constants.h"
-#include "include/random.h"
-#include "include/time.h"
-#include "include/state.h"
-#include "include/mutable.h"
+#include "old_include/constants.h"
+#include "old_include/random.h"
+#include "old_include/time.h"
+#include "old_include/state.h"
+#include "old_include/mutable.h"
 
 //Variables
 
@@ -232,6 +232,7 @@ void InitializeMoveList(MutableList &move_list, uint64_t time_limit_mcs)
 
     MutableList empty_rival = {}; //Zero init, fixed UP move
     move_list.InitializeRandom();
+    //TODO may need to change to search power sources (may go to kill rival snakes)
 
     for (int rw_i=0; rw_i<TOTAL_RW_STEPS; rw_i++)
     {
