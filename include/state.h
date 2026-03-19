@@ -9,6 +9,8 @@ using namespace std;
 
 #include "deque.h"
 
+#include "debug.h"
+
 int WIDTH;
 int HEIGHT;
 int SNAKES_PER_PLAYER;
@@ -158,7 +160,7 @@ void Snake::RemoveTail()
     int16_t tx = body.tail_x;
     int16_t ty = body.tail_y;
     body.pop_back();
-
+    assert((mask[tx]&(1ULL<<ty))>0);
     mask[tx] ^= (1ULL<<ty);
     CheckEmptyMask(tx);
 }
@@ -169,7 +171,7 @@ void Snake::AddHead(int16_t x, int16_t y)
 
     min_w = x < min_w ? x : min_w;
     max_w = x > max_w ? x : max_w;
-
+    assert((mask[x]&(1ULL<<y))==0);
     mask[x] ^= (1ULL<<y);
 }
 
@@ -178,7 +180,7 @@ void Snake::RemoveHead()
     int16_t hx = body.head_x;
     int16_t hy = body.head_y;
     body.pop_front();
-
+    assert((mask[hx]&(1ULL<<hy))>0);
     mask[hx] ^= (1ULL<<hy);
     CheckEmptyMask(hx);
 }
@@ -218,6 +220,7 @@ struct State
     uint64_t HashState() const; //For next turn identification (or simulation errors?)
     bool ValidateAllSnakeMask();
     bool ValidateScore();
+    bool ValidateSync();
 
     bool IsTerminal();
 };
@@ -274,6 +277,8 @@ void State::SimulateTurn()
 {
     turn++;
 
+    assert(ValidateSync());
+
     if (dbg) cerr<<"Simulate turn "<<turn<<endl;
     //Moves SHOULD be set on snakes next directions
 
@@ -296,7 +301,7 @@ void State::SimulateTurn()
         next_heads[i] = make_pair(clamp(x, int16_t(0), int16_t(GRID_COLS-1)), clamp(y,int16_t(0),int16_t(63)));
         if (dbg) cerr<<"M: Snake "<<i<<" "<<DNAME[snakes[i].next_direction]<<" next head (wo/clamp): "<<x-X_DISP<<","<<y-Y_DISP<<endl;
     }
-
+    assert(ValidateSync());
     //Do eats
     int16_t total_eats = 0;
     pair<int16_t,int16_t> eaten[MAX_PLAYER_SNAKES*2];
@@ -340,7 +345,7 @@ void State::SimulateTurn()
         power_bitmask[x] ^= (1ULL<<y);
         powers_left--;
     }
-
+    assert(ValidateSync());
     //Do beheadings
     uint32_t collided_snakes = 0;
 
@@ -376,6 +381,7 @@ void State::SimulateTurn()
             }
         }
     }
+    assert(ValidateSync());
     //Check head-head collisions
     for (int i = 0; i < SNAKES_PER_PLAYER*2-1; i++)
     {
@@ -393,10 +399,8 @@ void State::SimulateTurn()
                 if (dbg) cerr<<"B2: Head-head collision "<<i<<"-"<<j<<endl;
                 if ((collided_snakes&(1U << i))==0)
                 {
-                    int16_t hx = snakes[i].body.head_x;
-                    int16_t hy = snakes[i].body.head_y;
                     snakes[i].RemoveHead();
-                    all_snake_bitmask[hx] ^= (1ULL<<hy);
+                    //Don't toggle, head not added yet
 
                     if (snakes[i].CheckKilled())
                     {
@@ -415,10 +419,8 @@ void State::SimulateTurn()
                 }
                 if ((collided_snakes&(1U << j))==0)
                 {
-                    int16_t hx = snakes[j].body.head_x;
-                    int16_t hy = snakes[j].body.head_y;
                     snakes[j].RemoveHead();
-                    all_snake_bitmask[hx] ^= (1ULL<<hy);
+                    //Don't toggle, head not added yet
 
                     if (snakes[j].CheckKilled())
                     {
@@ -441,7 +443,7 @@ void State::SimulateTurn()
             }
         }
     }
-
+    assert(ValidateSync());
     assert(ValidateScore());
     //Set new direction
     for (int i = 0; i < SNAKES_PER_PLAYER*2; i++)
@@ -518,6 +520,7 @@ void State::SimulateTurn()
             }
         }
     }
+    assert(ValidateSync());
     //Remove out of bounds snakes (remaining)
     while (remaining_snakes>0) //Iterate
     {
@@ -525,11 +528,13 @@ void State::SimulateTurn()
         remaining_snakes &= (remaining_snakes-1);
         if (dbg) cerr<<"F: Snake "<<s_i<<" Out of bounds"<<endl;
         UpdateScoreDropSnake(s_i);
+
+        snakes[s_i].ToggleMaskFromGrid(all_snake_bitmask);
         snakes[s_i].ClearSnake();
         alive_snake_mask ^= (1U << s_i);
         assert(ValidateScore());
     }
-
+    assert(ValidateSync());
     //Update all snakes mask
     //Solid parts contains grid + power + supported snakes
     for (int x=0; x<GRID_COLS; x++)
@@ -652,9 +657,34 @@ bool State::ValidateAllSnakeMask()
     for (int x=0; x<GRID_COLS; x++)
     {
         if (all_snake_bitmask[x] != correct_mask[x])
+        {
+            PrintSetBits(all_snake_bitmask, "ALL_SNAKE");
+            PrintSetBits(correct_mask, "CORRECT?");
+
+            for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
+                PrintSetBitsIndexes(snakes[i].mask, "SNK "+to_string(i));
             return false;
+        }
     }
     
+    return true;
+}
+
+bool State::ValidateSync()
+{
+    for (int i = 0; i < SNAKES_PER_PLAYER*2; i++)
+    {
+        if ((alive_snake_mask&(1U<<i))==0)
+            continue;
+        int16_t tx = snakes[i].body.tail_x;
+        int16_t ty = snakes[i].body.tail_y;
+        // Check if the snake's own mask actually contains its own tail
+        if (!(snakes[i].mask[tx] & (1ULL << ty))) {
+            printf("DESYNC DETECTED: Snake %d tail list at (%d,%d) but mask is EMPTY there!\n", i, tx, ty);
+            // Breakpoint here!
+            return false;
+        }
+    }
     return true;
 }
 

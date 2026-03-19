@@ -21,6 +21,7 @@ struct SnakeDeque
 
     inline uint64_t get_move(uint16_t idx) const
     {
+        assert(idx<=127);
         return (moves[idx >> 5] >> ((idx & 31) << 1)) & 3ULL;
     }
     inline void set_move(uint16_t idx, uint64_t m)
@@ -75,10 +76,10 @@ struct SnakeDeque
     {
         if (size <= 1)
         {
-            size--;
+            size=0;
             return;
         }
-        uint64_t m = get_move(tail_idx + size + 126);
+        uint64_t m = get_move(wrap128(tail_idx + size + 126));
         head_x = clamp(head_x-DX[m], 0, 63);
         head_y = clamp(head_y-DY[m], 0, 63);
         size--;
@@ -88,7 +89,7 @@ struct SnakeDeque
     {
         if (size <= 1)
         {
-            size--;
+            size=0;
             return;
         }
         uint64_t m = get_move(tail_idx);
@@ -107,6 +108,6 @@ struct SnakeDeque
 
     inline uint64_t get_last_move() const
     {
-        return get_move(tail_idx + size + 126);
+        return get_move(wrap128(tail_idx + size + 126));
     }
 };

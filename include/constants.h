@@ -23,6 +23,10 @@ const string DNAME[] = {"UP","DOWN","LEFT","RIGHT"};
 
 inline uint64_t calc_move(int dx, int dy)
 {
+    assert(dx<=1);
+    assert(dx>=-1);
+    assert(dy<=1);
+    assert(dy>=-1);
     if (dx < 0) return D_LEFT;
     if (dx > 0) return D_RIGHT;
     if (dy < 0) return D_UP;
@@ -83,9 +87,9 @@ uint32_t MOVE_PREF_LOOKUP[32][4] =
     {D_DOWN, D_RIGHT, D_LEFT, D_UP}, {D_DOWN, D_LEFT, D_RIGHT, D_UP},
 };
 
-constexpr array<array<float, LIMIT_MOVES>, TOTAL_RW_STEPS> generate_decay_table()
+constexpr array<array<float, LIMIT_MOVES+1>, TOTAL_RW_STEPS> generate_decay_table()
 {
-    array<array<float, LIMIT_MOVES>, TOTAL_RW_STEPS> table{};
+    array<array<float, LIMIT_MOVES+1>, TOTAL_RW_STEPS> table{};
     
     const float lnK = logf(DECAY_TARGET); 
 
@@ -93,7 +97,7 @@ constexpr array<array<float, LIMIT_MOVES>, TOTAL_RW_STEPS> generate_decay_table(
     {
         float horizon = static_cast<float>((s + 1) * ROLLING_WINDOW_STEP);
         
-        for (int t = 0; t < LIMIT_MOVES; ++t)
+        for (int t = 0; t <= LIMIT_MOVES; ++t)
         {
             // Formula: exp( (t / horizon) * ln(K) )
             // Result: When t=0, exp(0) = 1.0
@@ -105,4 +109,4 @@ constexpr array<array<float, LIMIT_MOVES>, TOTAL_RW_STEPS> generate_decay_table(
 }
 
 // Guaranteed to be initialized at compile-time/load-time
-constinit const array<array<float, LIMIT_MOVES>, TOTAL_RW_STEPS> DECAY_LOOKUP = generate_decay_table();
+constinit const array<array<float, LIMIT_MOVES+1>, TOTAL_RW_STEPS> DECAY_LOOKUP = generate_decay_table();
