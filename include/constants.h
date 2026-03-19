@@ -39,8 +39,8 @@ inline bool invalid_move(uint32_t prev_move, uint32_t move)
     return (prev_move ^ move) == 1U;
 }
 
-constexpr uint64_t INITIALIZE_TIME_MCS = 200'000; //Time to initialize mutable lists
-constexpr int LIMIT_MOVES = 50; //Maximum simulation moves
+constexpr uint64_t INITIALIZE_TIME_MCS = 700'000; //Time to initialize mutable lists
+constexpr int LIMIT_MOVES = 100; //Maximum simulation moves
 constexpr int ROLLING_WINDOW_STEP = 10;
 constexpr int TOTAL_RW_STEPS = LIMIT_MOVES/ROLLING_WINDOW_STEP;
 constexpr int TOTAL_STATES = MAX_TURNS + 1; //Includes starting position
