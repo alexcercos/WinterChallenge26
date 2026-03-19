@@ -37,8 +37,5 @@ inline uint64_t calc_move(int dx, int dy)
     return D_DOWN;
 }
 
-inline bool invalid_move(uint32_t prev_move, uint32_t move)
-{
-    return (prev_move ^ move) == 1U;
-}
-
+inline bool invalid_move(uint32_t prev_move, uint32_t move) { return (prev_move ^ move) == 1U; }
+inline bool out_of_bounds(int16_t x, int16_t y) { return (x<0 || x>=GRID_SIZE || y<0 || y>=GRID_SIZE); }

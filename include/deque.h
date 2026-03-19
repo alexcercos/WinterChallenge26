@@ -12,10 +12,11 @@ inline uint16_t wrap128(uint16_t v)
 
 struct SnakeDeque
 {
-    int16_t head_x, head_y;
-    int16_t tail_x, tail_y;
-
     uint64_t moves[4]; // 128 moves * 2 bits = 256 bits
+    
+    int16_t tail_x, tail_y;
+    int16_t head_x, head_y;
+
     uint16_t tail_idx;
     uint16_t size;
 
@@ -31,10 +32,9 @@ struct SnakeDeque
         moves[arr_idx] = (moves[arr_idx] & ~(3ULL << shift)) | (m << shift);
     }
 
-    void push_front(int16_t x, int16_t y)
+    inline void push_front(int16_t x, int16_t y)
     {
-        assert(x>=0 && x<GRID_SIZE);
-        assert(y>=0 && y<GRID_SIZE);
+        assert(!out_of_bounds(x,y));
         if (size == 0)
         {
             head_x = tail_x = x; 
@@ -53,10 +53,9 @@ struct SnakeDeque
         size++;
     }
 
-    void push_back(int16_t x, int16_t y)
+    inline void push_back(int16_t x, int16_t y)
     {
-        assert(x>=0 && x<GRID_SIZE);
-        assert(y>=0 && y<GRID_SIZE);
+        assert(!out_of_bounds(x,y));
         if (size == 0)
         {
             head_x = tail_x = x; 
@@ -76,7 +75,7 @@ struct SnakeDeque
         size++;
     }
 
-    void pop_front()
+    inline void pop_front()
     {
         if (size <= 1)
         {
@@ -86,12 +85,11 @@ struct SnakeDeque
         uint64_t m = get_move(wrap128(tail_idx + size + 126));
         head_x = head_x-DX[m];
         head_y = head_y-DY[m];
-        assert(head_x>=0 && head_x<GRID_SIZE);
-        assert(head_y>=0 && head_y<GRID_SIZE);
+        assert(!out_of_bounds(head_x,head_y));
         size--;
     }
 
-    void pop_back()
+    inline void pop_back()
     {
         if (size <= 1)
         {
@@ -101,18 +99,17 @@ struct SnakeDeque
         uint64_t m = get_move(tail_idx);
         tail_x = tail_x+DX[m];
         tail_y = tail_y+DY[m];
-        assert(tail_x>=0 && tail_x<GRID_SIZE);
-        assert(tail_y>=0 && tail_y<GRID_SIZE);
+        assert(!out_of_bounds(tail_x,tail_y));
         tail_idx = wrap128(tail_idx + 1);
         size--;
     }
 
-    void apply_fall(int fall)
+    inline void apply_fall(int fall)
     {
         if (fall == 0 || size == 0) return;
         head_y += fall;
         tail_y += fall;
-        assert(tail_x<GRID_SIZE);
+        assert(tail_y<GRID_SIZE);
         assert(head_y<GRID_SIZE);
     }
 
