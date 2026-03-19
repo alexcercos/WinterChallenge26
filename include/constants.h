@@ -11,6 +11,7 @@ constexpr int MAX_TURNS = 200;
 constexpr int X_DISP = 10; //Displace in mask lookup position
 constexpr int Y_DISP = 64 - MAX_HEIGHT + 10; //Some margin for down-drops
 constexpr int GRID_COLS = 64; //For simmetry purposes
+constexpr int BOUND_LIMIT = 2; //Forbidden bounds in simulation (to avoid errors)
 
 constexpr uint32_t D_UP = 0;     // 00
 constexpr uint32_t D_DOWN = 1;   // 01
@@ -50,6 +51,8 @@ constexpr float TERMINAL_SCORE = 20; // Weight of terminal score (added to score
 constexpr int MAX_MLIST_ITEMS = 30;
 constexpr uint64_t MIN_MUTATIONS = 1;
 constexpr uint64_t MAX_MUTATIONS = 10;
+
+constexpr int MUTATE_FIRST_PROB = 5; //Force mutate first index (all snakes)
 
 constexpr int W_MUTATE_RANDOM   = 10; // Set random move
 constexpr int W_MUTATE_DRIFT    = 20; // Shift target

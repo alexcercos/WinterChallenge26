@@ -243,9 +243,40 @@ constexpr int CWM7_DELETE   = CWM6_PW_SOLID + W_MUTATE_DELETE;
 constexpr int CWM8_INSERT   = CWM7_DELETE   + W_MUTATE_INSERT;
 constexpr int CWM_TOTAL_W   = CWM8_INSERT   + W_MUTATE_INTERP;
 
+void PerformMutation(MutableList &move_list, int s, int item)
+{
+    int mut_type = randMod(CWM_TOTAL_W);
+
+    if (mut_type < CWM1_RANDOM)
+        move_list.MutateRandom(s, item);
+    else if (mut_type < CWM2_DRIFT)
+        move_list.MutateDrift(s, item);
+    else if (mut_type < CWM3_MARGIN)
+        move_list.MutateMargin(s, item);
+    else if (mut_type < CWM4_PREF)
+        move_list.MutatePreference(s, item);
+    else if (mut_type < CWM5_GREEDY)
+        move_list.MutateGreedy(s, item);
+    else if (mut_type < CWM6_PW_SOLID)
+        move_list.MutatePowerSolid(s, item);
+    else if (mut_type < CWM7_DELETE)
+        move_list.MutateDelete(s, item);
+    else if (mut_type < CWM8_INSERT)
+        move_list.MutateInsert(s, item);
+    else // INTERP
+        move_list.MutateInterpolate(s, item);
+}
+
 int Mutate(MutableList &move_list, int mut_amount, int move_limit)
 {
     int lowest_real_tick = move_limit;
+
+    if (randMod(100)<MUTATE_FIRST_PROB)
+    {
+        for (int i=0; i<SNAKES_PER_PLAYER; i++)
+            PerformMutation(move_list, i, 0);
+        lowest_real_tick = 0;
+    }
 
     for (int m = 0; m < mut_amount; m++)
     {
@@ -272,26 +303,7 @@ int Mutate(MutableList &move_list, int mut_amount, int move_limit)
             current_tick += duration;
         }
 
-        int mut_type = randMod(CWM_TOTAL_W);
-
-        if (mut_type < CWM1_RANDOM)
-            move_list.MutateRandom(s, selected_item);
-        else if (mut_type < CWM2_DRIFT)
-            move_list.MutateDrift(s, selected_item);
-        else if (mut_type < CWM3_MARGIN)
-            move_list.MutateMargin(s, selected_item);
-        else if (mut_type < CWM4_PREF)
-            move_list.MutatePreference(s, selected_item);
-        else if (mut_type < CWM5_GREEDY)
-            move_list.MutateGreedy(s, selected_item);
-        else if (mut_type < CWM6_PW_SOLID)
-            move_list.MutatePowerSolid(s, selected_item);
-        else if (mut_type < CWM7_DELETE)
-            move_list.MutateDelete(s, selected_item);
-        else if (mut_type < CWM8_INSERT)
-            move_list.MutateInsert(s, selected_item);
-        else // INTERP
-            move_list.MutateInterpolate(s, selected_item);
+        PerformMutation(move_list, s, selected_item);
     }
 
     return lowest_real_tick;
@@ -336,46 +348,38 @@ inline bool PositionSolid(const State &state, int px, int py, bool power_solid)
     return (solid_mask >> py) & 1ULL;
 }
 
-bool OverrideBounds(Snake &snake, int x, int y)
+bool OverrideBounds(Snake &snake, int16_t x, int16_t y)
 {
     if (x < BOUND_LIMIT)
     {
         if (!invalid_move(snake.last_direction, D_RIGHT))
-        {
             snake.next_direction = D_RIGHT;
-            return true;
-        }
+        else
         snake.next_direction = (y > 32) ? D_UP : D_DOWN;
         return true;
     }
     if (x >= GRID_COLS - BOUND_LIMIT)
     {
         if (!invalid_move(snake.last_direction, D_LEFT))
-        {
             snake.next_direction = D_LEFT;
-            return true;
-        }
-        snake.next_direction = (y > 32) ? D_UP : D_DOWN;
+        else
+            snake.next_direction = (y > 32) ? D_UP : D_DOWN;
         return true;
     }
     if (y < BOUND_LIMIT)
     {
         if (!invalid_move(snake.last_direction, D_DOWN))
-        {
             snake.next_direction = D_DOWN;
-            return true;
-        }
-        snake.next_direction = (x > GRID_COLS/2) ? D_LEFT : D_RIGHT;
+        else
+            snake.next_direction = (x > GRID_COLS/2) ? D_LEFT : D_RIGHT;
         return true;
     }
     if (y >= 64 - BOUND_LIMIT)
     {
         if (!invalid_move(snake.last_direction, D_UP))
-        {
             snake.next_direction = D_UP;
-            return true;
-        }
-        snake.next_direction = (x > GRID_COLS/2) ? D_LEFT : D_RIGHT;
+        else
+            snake.next_direction = (x > GRID_COLS/2) ? D_LEFT : D_RIGHT;
         return true;
     }
 
@@ -448,7 +452,15 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
         if (invalid_move(snake.last_direction, next_move))
             continue;
         if (PositionSolid(state, curr_x+DX[next_move], curr_y+DY[next_move], pow_solid))
+        {
+            //Go towards tail in any case
+            if (move_type==MOVETYPE_TAIL && (curr_x+DX[next_move]==target_x) && (curr_y+DY[next_move]==target_y))
+            {
+                best_move = next_move;
+                break;
+            }
             continue;
+        }
         
         //Check if goes closer
         if (abs(target_y - curr_y) > abs(target_y - curr_y - DY[next_move]))
