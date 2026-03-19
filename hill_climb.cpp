@@ -20,9 +20,32 @@ MutableList player_list;
 MutableList rival_list;
 int game_turn = 0;
 
-State state_list[TOTAL_STATES]; //Current and cached (all turns)
-//To avoid recalculations from state lists
+//Current and cached (all turns)
+State state_list[TOTAL_STATES];
 float cache_heuristic[TOTAL_STATES];
+int current_terminal_index = MAX_TURNS; //To avoid simulating further
+
+//Candidate functions
+State work_state_list[TOTAL_STATES];
+float work_cache_heuristic[TOTAL_STATES];
+int work_terminal = MAX_TURNS;
+
+void CommitToBest(int start_tick, int rolling_window)
+{
+    int end_search = game_turn + rolling_window;
+    if (end_search > work_terminal) end_search = work_terminal;
+
+    // Update the global horizon
+    current_terminal_index = work_terminal;
+
+    // memcpy is very fast for contiguous blocks
+    int num_elements = (end_search - start_tick) + 1;
+    if (num_elements > 0)
+    {
+        memcpy(&state_list[start_tick], &work_state_list[start_tick], num_elements * sizeof(State));
+        memcpy(&cache_heuristic[start_tick], &work_cache_heuristic[start_tick], num_elements * sizeof(float));
+    }
+}
 
 inline float CalculateScoreDiff(State &st)
 {
@@ -66,9 +89,20 @@ void InitStateCache()
 
 void EvaluateCandidates(MutableList &own_moves, MutableList &rival_moves, const int first_index, const int rolling_window, const int rw_i)
 {
-    float eval_score = cache_heuristic[game_turn + first_index];
+    //Avoid Out of bounds (should not happen)
+    int sim_start = game_turn + first_index;
+    int sim_limit = game_turn + rolling_window;
+    if (sim_limit >= TOTAL_STATES) sim_limit = TOTAL_STATES - 1;
 
-    for (int m=game_turn + first_index + 1; m<game_turn + rolling_window; m++)
+
+    float eval_score = cache_heuristic[sim_start];
+    work_cache_heuristic[sim_start] = eval_score;
+
+
+    work_terminal = MAX_TURNS; //Clear before eval
+    work_state_list[sim_start] = state_list[sim_start];
+
+    for (int m=sim_start + 1; m<sim_limit; m++)
     {
         //Set ALWAYS move in previous state cache (but simulate in next)
         for (int s=0; s<SNAKES_PER_PLAYER; s++)
@@ -98,14 +132,18 @@ void EvaluateCandidates(MutableList &own_moves, MutableList &rival_moves, const 
 
         if (m>=TOTAL_STATES) break;
 
-        state_list[m] = state_list[m-1];
-        state_list[m].SimulateTurn<false>();
+        work_state_list[m] = work_state_list[m-1];
+        work_state_list[m].SimulateTurn<false>();
         
-        eval_score += DECAY_LOOKUP[rw_i][m] * CalculateScoreDiff(state_list[m]);
-        cache_heuristic[m] = eval_score; //Cummulative heuristic
+        eval_score += DECAY_LOOKUP[rw_i][m] * CalculateScoreDiff(work_state_list[m]);
+        work_cache_heuristic[m] = eval_score; //Cummulative heuristic
         
         //Break if terminal state
-        if (state_list[m].IsTerminal()) break;
+        if (work_state_list[m].IsTerminal())
+        {
+            work_terminal = m; //Track new terminal
+            break;
+        }
     }
 
     own_moves.heuristic = eval_score;
@@ -139,12 +177,15 @@ void AdversarialHillClimbing(uint64_t time_limit_mcs)
 
             int mut_amount = randMod(current_max_mut-MIN_MUTATIONS+1) + MIN_MUTATIONS;
             int min_index;
+
+            //Cap mutations to last terminal
+            int cap_rolling_window = min(current_terminal_index-game_turn, rolling_window);
     
             //Mutate one of them
             if ((iterations&1)==0)
-                min_index = Mutate(own_candidate, mut_amount, rolling_window);
+                min_index = Mutate(own_candidate, mut_amount, cap_rolling_window);
             else
-                min_index = Mutate(riv_candidate, mut_amount, rolling_window);
+                min_index = Mutate(riv_candidate, mut_amount, cap_rolling_window);
     
             EvaluateCandidates(own_candidate, riv_candidate, min_index, rolling_window, rw_i);
             
@@ -155,6 +196,7 @@ void AdversarialHillClimbing(uint64_t time_limit_mcs)
                 {
                     player_list = own_candidate;
                     rival_list.heuristic = riv_candidate.heuristic; //Did not change list
+                    CommitToBest(game_turn + min_index, rolling_window);
                 }
             }
             else
@@ -164,6 +206,7 @@ void AdversarialHillClimbing(uint64_t time_limit_mcs)
                 {
                     rival_list = riv_candidate;
                     player_list.heuristic = own_candidate.heuristic; //Did not change list
+                    CommitToBest(game_turn + min_index, rolling_window);
                 }
             }
             
@@ -207,14 +250,20 @@ void InitializeMoveList(MutableList &move_list, uint64_t time_limit_mcs)
             uint64_t time_remaining = step_limit - curr_time;
             int current_max_mut = MIN_MUTATIONS + (MAX_MUTATIONS - MIN_MUTATIONS) * time_remaining / window_duration;
 
+            //Cap mutations to last terminal
+            int cap_rolling_window = min(current_terminal_index-game_turn, rolling_window);
+
             int mut_amount = randMod(current_max_mut-MIN_MUTATIONS+1) + MIN_MUTATIONS;
-            int min_index = Mutate(own_candidate, mut_amount, rolling_window);
+            int min_index = Mutate(own_candidate, mut_amount, cap_rolling_window);
     
             EvaluateCandidates(own_candidate, empty_rival, min_index, rolling_window, rw_i);
             
             //Accept mutation
             if (own_candidate.heuristic >= player_list.heuristic)
+            {
                 player_list = own_candidate;
+                CommitToBest(game_turn + min_index, rolling_window);
+            }
             
             iterations++;
             if ((iterations & 31) == 0) // Only check time every 32 loops
