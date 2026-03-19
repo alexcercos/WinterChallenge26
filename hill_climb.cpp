@@ -303,6 +303,7 @@ int main()
     while (1)
     {
         game_turn++;
+        state_list[game_turn] = state_list[game_turn-1];
         State next_state = state_list[game_turn];
         next_state.ReadTurnInputs();
         DeduceNextState(state_list[game_turn], next_state);

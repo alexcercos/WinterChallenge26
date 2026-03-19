@@ -135,6 +135,7 @@ void Snake::ProcessInputs(string body_str)
         max_w = (max_w < x) ?  x : max_w;
         mask[x] ^= (1ULL << y);
     }
+    last_direction = body.get_last_move();
 }
 
 void Snake::DropSnake(int fall)
@@ -293,7 +294,8 @@ void State::SimulateTurn()
             continue;
         }
         else assert(snakes[i].body.size>=3);
-        assert(snakes[i].next_direction != (snakes[i].last_direction ^ 1U )); //Would be an invalid move
+        assert(snakes[i].last_direction==snakes[i].body.get_last_move());
+        assert(!invalid_move(snakes[i].last_direction, snakes[i].next_direction));
         int16_t x = snakes[i].body.head_x;
         int16_t y = snakes[i].body.head_y;
         x+=DX[snakes[i].next_direction];
@@ -681,7 +683,7 @@ bool State::ValidateSync()
         // Check if the snake's own mask actually contains its own tail
         if (!(snakes[i].mask[tx] & (1ULL << ty)))
         {
-            cerr<<"DESYNC DETECTED: Snake "<<i<<" tail list at ("<<tx<<","<<ty<<" but mask is EMPTY there!"<<endl;
+            cerr<<"DESYNC DETECTED: Snake "<<i<<" tail list at ("<<tx-X_DISP<<","<<ty-Y_DISP<<") but mask is EMPTY there!"<<endl;
             // Breakpoint here!
             return false;
         }
@@ -776,23 +778,6 @@ bool DeduceNextState(State &st, const State &new_state)
             }
         }
         cerr<<"Snakes: not implemented"<<endl;
-        // for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
-        // {
-        //     if ((test_st.alive_snake_mask&(1U<<i))>0)
-        //     {
-        //         cerr<<"T ID "<<i<<": ";
-        //         for (auto &[x, y] : test_st.snakes[i].body)
-        //             cerr<<"("<<x-X_DISP<<","<<y-Y_DISP<<") ";
-        //         cerr<<endl;
-        //     }
-        //     if ((new_state.alive_snake_mask&(1U<<i))>0)
-        //     {
-        //         cerr<<"N ID "<<i<<": ";
-        //         for (auto &[x, y] : new_state.snakes[i].body)
-        //             cerr<<"("<<x-X_DISP<<","<<y-Y_DISP<<") ";
-        //         cerr<<endl;
-        //     }
-        // }
     }
 
     // Start recursion from the first opponent snake
