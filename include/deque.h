@@ -73,7 +73,11 @@ struct SnakeDeque
 
     void pop_front()
     {
-        if (size <= 1) return;
+        if (size <= 1)
+        {
+            size--;
+            return;
+        }
         uint64_t m = get_move(tail_idx + size + 126);
         head_x = clamp(head_x-DX[m], 0, 63);
         head_y = clamp(head_y-DY[m], 0, 63);
@@ -82,7 +86,11 @@ struct SnakeDeque
 
     void pop_back()
     {
-        if (size <= 1) return;
+        if (size <= 1)
+        {
+            size--;
+            return;
+        }
         uint64_t m = get_move(tail_idx);
         tail_x = clamp(tail_x+DX[m], 0, 63);
         tail_y = clamp(tail_y+DY[m], 0, 63);

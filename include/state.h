@@ -217,6 +217,7 @@ struct State
     void ReadTurnInputs(bool set_time=true);
     uint64_t HashState() const; //For next turn identification (or simulation errors?)
     bool ValidateAllSnakeMask();
+    bool ValidateScore();
 
     bool IsTerminal();
 };
@@ -286,6 +287,7 @@ void State::SimulateTurn()
             assert(snakes[i].body.size==0);
             continue;
         }
+        else assert(snakes[i].body.size>=3);
         assert(snakes[i].next_direction != (snakes[i].last_direction ^ 1U )); //Would be an invalid move
         int16_t x = snakes[i].body.head_x;
         int16_t y = snakes[i].body.head_y;
@@ -439,6 +441,8 @@ void State::SimulateTurn()
             }
         }
     }
+
+    assert(ValidateScore());
     //Set new direction
     for (int i = 0; i < SNAKES_PER_PLAYER*2; i++)
     {
@@ -522,6 +526,8 @@ void State::SimulateTurn()
         if (dbg) cerr<<"F: Snake "<<s_i<<" Out of bounds"<<endl;
         UpdateScoreDropSnake(s_i);
         snakes[s_i].ClearSnake();
+        alive_snake_mask ^= (1U << s_i);
+        assert(ValidateScore());
     }
 
     //Update all snakes mask
@@ -649,6 +655,31 @@ bool State::ValidateAllSnakeMask()
             return false;
     }
     
+    return true;
+}
+
+bool State::ValidateScore()
+{
+    int16_t t_player = 0;
+    int16_t t_rival = 0;
+
+    for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
+    {
+        if (IsPlayerSnake(i))
+        {
+            t_player += snakes[i].body.size;
+        }
+        else
+        {
+            t_rival += snakes[i].body.size;
+        }
+    }
+
+    if ((t_player != score) || (t_rival != rival_score))
+    {
+        cerr<<"FAIL: "<<t_player<<"/"<<t_rival<<" != "<<score<<"/"<<rival_score<<endl;
+        return false;
+    }
     return true;
 }
 
