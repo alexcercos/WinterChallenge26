@@ -78,6 +78,9 @@ void ExecuteActions(const State &current_state, MutableList &best_action)
         command_str += to_string(s);
         command_str += " " + string(DNAME[current_state.snakes[s].next_direction]);
     }
+    ostringstream oss;
+    oss << "[PDATA]["<<game_turn<<"] time = "<<T_DURATION(turn_start, T_NOW);
+    cerr<<oss.str()<<endl;
     cout<<command_str<<endl;
 }
 
