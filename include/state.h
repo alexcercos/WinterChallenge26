@@ -679,8 +679,9 @@ bool State::ValidateSync()
         int16_t tx = snakes[i].body.tail_x;
         int16_t ty = snakes[i].body.tail_y;
         // Check if the snake's own mask actually contains its own tail
-        if (!(snakes[i].mask[tx] & (1ULL << ty))) {
-            printf("DESYNC DETECTED: Snake %d tail list at (%d,%d) but mask is EMPTY there!\n", i, tx, ty);
+        if (!(snakes[i].mask[tx] & (1ULL << ty)))
+        {
+            cerr<<"DESYNC DETECTED: Snake "<<i<<" tail list at ("<<tx<<","<<ty<<" but mask is EMPTY there!"<<endl;
             // Breakpoint here!
             return false;
         }
