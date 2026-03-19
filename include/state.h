@@ -124,12 +124,12 @@ void Snake::ProcessInputs(string body_str)
     // Split
     while (getline(ss, segment, ':'))
     {
-        int16_t x, y;
+        int x, y;
         sscanf(segment.c_str(), "%d,%d", &x, &y);
 
         x = clamp(x + X_DISP, 0, GRID_COLS-1);
         y = clamp(y + Y_DISP, 0, 63);
-        body.push_back(x, y);
+        body.push_back(int16_t(x), int16_t(y));
         
         min_w = (min_w > x) ?  x : min_w;
         max_w = (max_w < x) ?  x : max_w;
