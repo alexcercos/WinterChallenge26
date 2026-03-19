@@ -84,8 +84,8 @@ struct SnakeDeque
     {
         if (size <= 1) return;
         uint64_t m = get_move(tail_idx);
-        tail_x = clamp(tail_x-DX[m], 0, 63);
-        tail_y = clamp(tail_y-DY[m], 0, 63);
+        tail_x = clamp(tail_x+DX[m], 0, 63);
+        tail_y = clamp(tail_y+DY[m], 0, 63);
         tail_idx = wrap128(tail_idx + 1);
         size--;
     }

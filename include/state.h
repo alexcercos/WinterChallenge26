@@ -3,9 +3,11 @@
 
 using namespace std;
 
-#include "constants.h" //Turn initialization
+//Turn initialization
+#include "constants.h"
+#include "time.h"
+
 #include "deque.h"
-#include "time.h" //Turn initialization
 
 int WIDTH;
 int HEIGHT;
@@ -52,6 +54,11 @@ void ReadGrid()
     grid_checksum = gridColumnsChecksum();
 }
 
+inline bool IsPlayerSnake(int id)
+{
+    return (id>=SNAKES_PER_PLAYER) == PLAYER_ID;
+}
+
 void ReadSnakeIds()
 {
     cin >> SNAKES_PER_PLAYER; cin.ignore();
@@ -61,22 +68,15 @@ void ReadSnakeIds()
     {
         int id;
         cin >> id; cin.ignore();
-        assert(id>=(SNAKES_PER_PLAYER*PLAYER_ID));
-        assert(id<(SNAKES_PER_PLAYER*(PLAYER_ID+1)));
+        assert(IsPlayerSnake(id));
     }
     
     for (int i = 0; i < SNAKES_PER_PLAYER; i++)
     {
         int opp_id;
         cin >> opp_id; cin.ignore();
-        assert(opp_id>=(SNAKES_PER_PLAYER*(1-PLAYER_ID)));
-        assert(opp_id<(SNAKES_PER_PLAYER*PLAYER_ID));
+        assert(!IsPlayerSnake(opp_id));
     }
-}
-
-inline bool IsPlayerSnake(int id)
-{
-    return (id>=SNAKES_PER_PLAYER) == PLAYER_ID;
 }
 
 //Assume clamped x-y, even if limits have undefined behavior (should not happen)
@@ -351,6 +351,7 @@ void State::SimulateTurn()
         uint64_t walls = grid_columns[x] | all_snake_bitmask[x];
         if (((walls>>y)&1ULL)==0)
         {
+            //Don't add bit to avoid early collisions
             snakes[i].AddHead(x,y);
         }
         else //Remove head (check if >=3 after tail removed)
@@ -390,7 +391,11 @@ void State::SimulateTurn()
                 if (dbg) cerr<<"B2: Head-head collision "<<i<<"-"<<j<<endl;
                 if ((collided_snakes&(1U << i))==0)
                 {
+                    int16_t hx = snakes[i].body.head_x;
+                    int16_t hy = snakes[i].body.head_y;
                     snakes[i].RemoveHead();
+                    all_snake_bitmask[hx] ^= (1ULL<<hy);
+
                     if (snakes[i].CheckKilled())
                     {
                         if (dbg) cerr<<"B2: Snake "<<i<<" killed!"<<endl;
@@ -408,7 +413,11 @@ void State::SimulateTurn()
                 }
                 if ((collided_snakes&(1U << j))==0)
                 {
+                    int16_t hx = snakes[j].body.head_x;
+                    int16_t hy = snakes[j].body.head_y;
                     snakes[j].RemoveHead();
+                    all_snake_bitmask[hx] ^= (1ULL<<hy);
+
                     if (snakes[j].CheckKilled())
                     {
                         if (dbg) cerr<<"B2: Snake "<<j<<" killed!"<<endl;
@@ -495,8 +504,7 @@ void State::SimulateTurn()
                         solid_parts[m] |= (snakes[s_i].mask[m]<<current_fall);
                     
                     // Remove from all snake bitmask
-                    for (int m=min_w; m <= max_w; m++)
-                        all_snake_bitmask[m] ^= snakes[s_i].mask[m];
+                    snakes[s_i].ToggleMaskFromGrid(all_snake_bitmask);
 
                     snakes[s_i].DropSnake(current_fall);
                     
