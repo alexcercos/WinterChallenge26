@@ -40,19 +40,19 @@ inline uint64_t calc_move(int dx, int dy)
 inline bool invalid_move(uint32_t prev_move, uint32_t move) { return (prev_move ^ move) == 1U; }
 inline bool out_of_bounds(int16_t x, int16_t y) { return (x<0 || x>=GRID_SIZE || y<0 || y>=GRID_SIZE); }
 
-constexpr int LIMIT_MOVES = 100; //Maximum simulation moves
-constexpr int ROLLING_WINDOW_STEP = 10;
-constexpr int TOTAL_RW_STEPS = LIMIT_MOVES/ROLLING_WINDOW_STEP;
+constexpr int INIT_R_WDW_SIZE = 10; //Amount of simulated turns each step
+constexpr int INIT_R_WDW_STEPS = 25; //Rolling window steps, with overlap (half)
+constexpr int INIT_LIMIT_MOVES = INIT_R_WDW_SIZE/2 + INIT_R_WDW_SIZE*INIT_R_WDW_STEPS/2; //Maximum simulation moves
 constexpr int TOTAL_STATES = MAX_TURNS + 1; //Includes starting position
 
-constexpr float DECAY_TARGET = 0.02f; // The weight at t=rolling window
+constexpr float DECAY_TARGET = 0.001f; // The weight at max move
 constexpr float TERMINAL_SCORE = 20; // Weight of terminal score (added to score)
 
 
 //Mutation
-constexpr int MAX_MLIST_ITEMS = 30;
-constexpr uint64_t MIN_MUTATIONS = 1;
-constexpr uint64_t MAX_MUTATIONS = 10;
+constexpr int MAX_MLIST_ITEMS = 100;
+constexpr uint64_t MIN_MUTS = 1;
+constexpr uint64_t MAX_MUTS = 20;
 
 constexpr int MUTATE_FIRST_PROB = 5; //Force mutate first index (all snakes)
 
@@ -72,6 +72,18 @@ constexpr int CMUT_MAXDRIFT = 2; //Maximum target drift in either direction
 constexpr int CMUT_POW_RANGE = 4; //Range to look for power targets
 
 //LOOKUPS
+
+//Distance masks for power sources
+constexpr uint64_t POW_DIST_MASKS[CMUT_POW_RANGE] =
+{
+    0x0000000814080000,
+    0x0000081422140800,
+    0x0008142241221408,
+    0x0014224100412214,
+};
+//Heuristic weights added by being close to target sources (<< score from eating)
+constexpr float POW_DIST_H_WEIGHT[CMUT_POW_RANGE] = { 0.2f, 0.1f, 0.05f, 0.01f };
+
 
 //Move preference: each pair should be symmetrical
 uint32_t MOVE_PREF_LOOKUP[32][4] = 
@@ -95,26 +107,22 @@ uint32_t MOVE_PREF_LOOKUP[32][4] =
     {D_DOWN, D_RIGHT, D_LEFT, D_UP}, {D_DOWN, D_LEFT, D_RIGHT, D_UP},
 };
 
-constexpr array<array<float, LIMIT_MOVES+1>, TOTAL_RW_STEPS> generate_decay_table()
+constexpr array<float, INIT_LIMIT_MOVES> generate_decay_table()
 {
-    array<array<float, LIMIT_MOVES+1>, TOTAL_RW_STEPS> table{};
+    array<float, INIT_LIMIT_MOVES> table{};
     
     const float lnK = logf(DECAY_TARGET); 
 
-    for (int s = 0; s < TOTAL_RW_STEPS; ++s)
+    for (int t = 0; t <= INIT_LIMIT_MOVES; ++t)
     {
-        float horizon = static_cast<float>((s + 1) * ROLLING_WINDOW_STEP);
-        
-        for (int t = 0; t <= LIMIT_MOVES; ++t)
-        {
-            // Formula: exp( (t / horizon) * ln(K) )
-            // Result: When t=0, exp(0) = 1.0
-            // Result: When t=horizon, exp(lnK) = K
-            table[s][t] = expf((static_cast<float>(t) / horizon) * lnK);
-        }
+        // Formula: exp( (t / horizon) * ln(K) )
+        // Result: When t=0, exp(0) = 1.0
+        // Result: When t=horizon, exp(lnK) = K
+        table[t] = expf((static_cast<float>(t) / (INIT_LIMIT_MOVES-1)) * lnK);
     }
+    
     return table;
 }
 
 // Guaranteed to be initialized at compile-time/load-time
-constinit const array<array<float, LIMIT_MOVES+1>, TOTAL_RW_STEPS> DECAY_LOOKUP = generate_decay_table();
+constinit const array<float, INIT_LIMIT_MOVES> DECAY_LOOKUP = generate_decay_table();

@@ -226,7 +226,7 @@ void MutableList::MutateInterpolate(int snk, int idx)
 void MutableList::MutateTargetPower(int snk, int idx, bool is_player, const State &state)
 {
     set_random(snk, idx); //Randomize params
-    int real_snake_id = snk + (is_player ? SNAKES_PER_PLAYER*PLAYER_ID : SNAKES_PER_PLAYER*(1-PLAYER_ID));
+    int real_snake_id = snk + (is_player ? player_diff : rival_diff);
 
     //Selection based on previous index target X
     int prev_x;
@@ -250,14 +250,14 @@ void MutableList::MutateTargetPower(int snk, int idx, bool is_player, const Stat
         int pow_count = __builtin_popcountll(state.power_bitmask[pick_x]);
         int pick_y = select_kth_bit(state.power_bitmask[pick_x], randMod(pow_count));
         set_target_x(snk, idx, pick_x);
-        set_target_x(snk, idx, pick_y);
+        set_target_y(snk, idx, pick_y);
         return;
     }
 }
 
 void MutableList::MutateTargetSnakeTail(int snk, int idx, bool is_player, const State &state)
 {
-    int real_snake_id = snk + (is_player ? SNAKES_PER_PLAYER*PLAYER_ID : SNAKES_PER_PLAYER*(1-PLAYER_ID));
+    int real_snake_id = snk + (is_player ? player_diff : rival_diff);
 
     set_move_type(snk, idx, MOVETYPE_TAIL);
     
@@ -323,15 +323,12 @@ void PerformMutation(const State &state, bool is_player, MutableList &move_list,
         move_list.MutateInsert(s, item);
 }
 
-int Mutate(const State &state, bool is_player, MutableList &move_list, int mut_amount, int max_move, int min_move=0)
+void Mutate(const State &state, bool is_player, MutableList &move_list, int mut_amount, int max_move, int min_move=0)
 {
-    int lowest_real_tick = max_move;
-
     if (min_move==0 && randMod(100)<MUTATE_FIRST_PROB)
     {
         for (int i=0; i<SNAKES_PER_PLAYER; i++)
             PerformMutation(state, is_player, move_list, i, 0);
-        lowest_real_tick = 0;
     }
 
     for (int m = 0; m < mut_amount; m++)
@@ -341,28 +338,8 @@ int Mutate(const State &state, bool is_player, MutableList &move_list, int mut_a
 
         int current_tick = 0;
         int selected_item = move_list.GetItemFromMoveTick(s, target_tick, current_tick);
-
-        if (current_tick < lowest_real_tick)
-            lowest_real_tick = current_tick;
-
-        // Find which item corresponds to the target_tick
-        for (int i = 0; i < MAX_MLIST_ITEMS; i++)
-        {
-            int duration = move_list.get_margin(s, i) + 1; 
-            if ((current_tick + duration > target_tick) || (i == MAX_MLIST_ITEMS - 1))
-            {
-                selected_item = i;
-                if (current_tick < lowest_real_tick)
-                    lowest_real_tick = current_tick;
-                break;
-            }
-            current_tick += duration;
-        }
-
         PerformMutation(state, is_player, move_list, s, selected_item);
     }
-
-    return lowest_real_tick;
 }
 
 //Invert mutable list left/right moves
@@ -392,6 +369,29 @@ MutableList InvertMutableList(const MutableList &move_list)
     }
 
     return inverted;
+}
+
+void SplitListAtMove(MutableList &move_list, int m)
+{
+    for (int s=0; s<MAX_PLAYER_SNAKES; s++)
+    {
+        int first_tick;
+        int item = move_list.GetItemFromMoveTick(s, m, first_tick);
+
+        //Split item
+        if(first_tick==m) continue;
+        
+        //Displace items
+        for (int k = MAX_MLIST_ITEMS - 1; k > item; k--)
+            move_list.items[s][k] = move_list.items[s][k-1];
+
+        //Set margins
+        uint32_t margin = move_list.get_margin(s, item);
+        assert(m-first_tick>0);
+        uint32_t new_margin = uint32_t(m-first_tick);
+        move_list.set_margin(s, item, new_margin-1);
+        move_list.set_margin(s, item+1, margin-new_margin);
+    }
 }
 
 inline bool PositionSolid(const State &state, int px, int py, bool power_solid, bool snake_solid)

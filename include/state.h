@@ -11,6 +11,7 @@ using namespace std;
 int WIDTH, HEIGHT;
 int SNAKES_PER_PLAYER;
 int PLAYER_ID;
+int player_diff, rival_diff; //Offsets for ID
 
 inline bool IsPlayerSnake(int id) { return (id>=SNAKES_PER_PLAYER) == PLAYER_ID; }
 
@@ -33,7 +34,7 @@ struct Snake
     
     void DropSnake(int fall);
     void CheckEmptyMask(int16_t tx);
-    void CheckMaxHeigth(int16_t y);
+    void CheckMaxHeight(int16_t y);
 
     void RemoveTail();
     void AddHead(int16_t x, int16_t y);
@@ -76,7 +77,7 @@ void Snake::CheckEmptyMask(int16_t tx)
     }
 }
 
-void Snake::CheckMaxHeigth(int16_t y)
+void Snake::CheckMaxHeight(int16_t y)
 {
     if (y!=max_h) return;
 
@@ -95,7 +96,7 @@ void Snake::RemoveTail()
     assert(check_bit(mask[tx], ty));
     toggle_bit(mask[tx], ty);
     CheckEmptyMask(tx);
-    CheckMaxHeigth(ty);
+    CheckMaxHeight(ty);
 }
 
 void Snake::AddHead(int16_t x, int16_t y)
@@ -117,7 +118,7 @@ void Snake::RemoveHead()
     assert(check_bit(mask[hx], hy));
     toggle_bit(mask[hx], hy);
     CheckEmptyMask(hx);
-    CheckMaxHeigth(hy);
+    CheckMaxHeight(hy);
 }
 
 void Snake::ToggleMaskFromGrid(uint64_t (&cols)[GRID_SIZE])
@@ -142,6 +143,7 @@ struct State
     //Don't consider losses for simplification
     
     uint16_t alive_snake_mask;
+    int16_t turn;
 
     inline bool HasPower(int16_t x, int16_t y) { return check_bit(power_bitmask[x],y); }
 
@@ -154,9 +156,10 @@ struct State
     void UpdateScore(int snake_id, int16_t score_diff);
 
     void SimulateTurn();
-    void ReadTurnInputs(bool set_time=true);
+    template<typename ST>
+    void ReadTurnInputs(ST &stream, bool set_time=true);
 
-    inline bool IsTerminal() const { return rival_snakes_left==0 || snakes_left==0 || powers_left==0; }
+    inline bool IsTerminal() const { return rival_snakes_left==0 || snakes_left==0 || powers_left==0 || turn >= MAX_TURNS; }
 };
 
 void State::KillSnake(int s)
@@ -200,6 +203,8 @@ void State::UpdateScore(int snake_id, int16_t score_diff)
 #pragma region simulate state
 void State::SimulateTurn()
 {
+    turn++;
+
     uint64_t solid_parts[GRID_SIZE] = {};
     memset(cache_snakemask, 0, sizeof(cache_snakemask));
 
@@ -251,7 +256,7 @@ void State::SimulateTurn()
         }
     }
 
-    for (int e=0; e<MAX_PLAYER_SNAKES; e++)
+    for (int e=0; e<MAX_PLAYER_SNAKES * 2; e++)
     {
         auto [x,y] = eaten[e];
         if (check_bit(power_bitmask[x],y))
@@ -361,15 +366,16 @@ void State::SimulateTurn()
 #pragma endregion //State
 #pragma region inputs
 
-void ReadGrid()
+template<typename ST>
+void ReadGrid(ST &stream)
 {
-    cin >> PLAYER_ID >> WIDTH >> HEIGHT; cin.ignore();
+    stream >> PLAYER_ID >> WIDTH >> HEIGHT; stream.ignore();
     turn_start = T_NOW;
 
     for (int i = 0; i < HEIGHT; i++)
     {
         string row;
-        getline(cin, row);
+        getline(stream, row);
 
         for (int j = 0; j < WIDTH; j++)
         {
@@ -379,22 +385,25 @@ void ReadGrid()
     }
 }
 
-void ReadSnakeIds()
+template<typename ST>
+void ReadSnakeIds(ST &stream)
 {
-    cin >> SNAKES_PER_PLAYER; cin.ignore();
+    stream >> SNAKES_PER_PLAYER; stream.ignore();
+    player_diff = SNAKES_PER_PLAYER*PLAYER_ID;
+    rival_diff = SNAKES_PER_PLAYER*(1-PLAYER_ID);
 
     //Only for the assertions (but required)
     for (int i = 0; i < SNAKES_PER_PLAYER; i++)
     {
         int id;
-        cin >> id; cin.ignore();
+        stream >> id; stream.ignore();
         assert(IsPlayerSnake(id));
     }
     
     for (int i = 0; i < SNAKES_PER_PLAYER; i++)
     {
         int opp_id;
-        cin >> opp_id; cin.ignore();
+        stream >> opp_id; stream.ignore();
         assert(!IsPlayerSnake(opp_id));
     }
 }
@@ -430,9 +439,10 @@ bool Snake::ProcessInputs(string body_str)
     return true;
 }
 
-void State::ReadTurnInputs(bool set_time /*=true*/)
+template<typename ST>
+void State::ReadTurnInputs(ST &stream, bool set_time /*=true*/)
 {
-    cin >> powers_left; cin.ignore();
+    stream >> powers_left; stream.ignore();
     turn_start = T_NOW;
     
     memset(power_bitmask, 0, sizeof(power_bitmask));
@@ -441,12 +451,11 @@ void State::ReadTurnInputs(bool set_time /*=true*/)
     for (int i = 0; i < powers_left; i++)
     {
         int x, y;
-        cin >> x >> y; cin.ignore();
-        //TODO list? calculate heuristics?
+        stream >> x >> y; stream.ignore();
         power_bitmask[X_DISP + x] |= (1ULL << (y + Y_DISP));
     }
     int snakebot_count;
-    cin >> snakebot_count; cin.ignore();
+    stream >> snakebot_count; stream.ignore();
 
     score = 0;
     rival_score = 0;
@@ -465,7 +474,7 @@ void State::ReadTurnInputs(bool set_time /*=true*/)
     {
         int s_i;
         string body;
-        cin >> s_i >> body; cin.ignore();
+        stream >> s_i >> body; stream.ignore();
         assert(!IsSnakeAlive(s_i));
 
         if (!snakes[s_i].ProcessInputs(body))

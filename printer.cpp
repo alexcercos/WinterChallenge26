@@ -67,5 +67,6 @@ int main()
         // To debug: cerr << "Debug messages..." << endl;
 
         cout << "WAIT" << endl;
+        break; //Interrupt
     }
 }
