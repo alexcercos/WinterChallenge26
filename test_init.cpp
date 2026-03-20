@@ -14,7 +14,7 @@ using namespace std::chrono;
 #include "include/state.h"
 #include "include/mutable.h"
 
-constexpr uint64_t LOCAL_INIT_TIME_MCS = 2'000'000; //Is slower in local
+constexpr uint64_t LOCAL_INIT_TIME_MCS = 950'000; //Is slower in local
 constexpr int TEST_CASES = 10;
 
 int total_pows[TEST_CASES];

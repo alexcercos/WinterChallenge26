@@ -243,7 +243,7 @@ void MutableList::MutateTargetPower(int snk, int idx, bool is_player, const Stat
     if (idx == 0)
         prev_x = state.snakes[real_snake_id].body.head_x;
     else
-        prev_x = get_target_y(snk, idx-1);
+        prev_x = get_target_x(snk, idx-1);
 
     //Pick random nearby target
     int min_x = max(prev_x-CMUT_POW_RANGE, X_DISP);
@@ -274,7 +274,7 @@ void MutableList::MutateTargetSnakeTail(int snk, int idx, bool is_player, const 
     int total_snakes = is_player ? state.snakes_left : state.rival_snakes_left;
     if (total_snakes==1)
     {
-        set_snake_id(snk, idx, snk); //Only itself left
+        set_snake_id(snk, idx, real_snake_id); //Only itself left
         return;
     }
     int target_snk = randMod(total_snakes);
@@ -308,6 +308,7 @@ constexpr int CWM_TOTAL_W   = CWM10_DELETE  + W_MUTATE_INSERT;
 void PerformMutation(const State &state, bool is_player, MutableList &move_list, int s, int item)
 {
     int mut_type = randMod(CWM_TOTAL_W);
+    assert(s>=0 && s<MAX_PLAYER_SNAKES);
 
     if (mut_type < CWM1_TGT_PW)
         move_list.MutateTargetPower(s, item, is_player, state);
@@ -416,20 +417,21 @@ inline bool PositionSolid(const State &state, int px, int py, bool power_solid, 
 void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id, MutableList &move_list)
 {
     //Override targets for power mutations
+    int ms_i = snake_id % SNAKES_PER_PLAYER; //Snake ID of individual player
 
     //Move margin checked outside
     auto& snake = state.snakes[snake_id];
     int16_t curr_x = snake.body.head_x;
     int16_t curr_y = snake.body.head_y;
     //Extract items
-    int32_t target_x = int32_t(move_list.get_target_x(snake_id, item_id));
-    int32_t target_y = int32_t(move_list.get_target_y(snake_id, item_id));
-    uint32_t move_type = move_list.get_move_type(snake_id, item_id);
-    bool     pow_solid = move_list.get_power_solid(snake_id, item_id);
-    bool     snk_solid = move_list.get_snake_solid(snake_id, item_id);
-    uint32_t target_snake = move_list.get_snake_id(snake_id, item_id);
-    uint32_t next_move = move_list.get_move(snake_id, item_id);
-    uint32_t preference = move_list.get_preference(snake_id, item_id);
+    int32_t target_x = int32_t(move_list.get_target_x(ms_i, item_id));
+    int32_t target_y = int32_t(move_list.get_target_y(ms_i, item_id));
+    uint32_t move_type = move_list.get_move_type(ms_i, item_id);
+    bool     pow_solid = move_list.get_power_solid(ms_i, item_id);
+    bool     snk_solid = move_list.get_snake_solid(ms_i, item_id);
+    uint32_t target_snake = move_list.get_snake_id(ms_i, item_id);
+    uint32_t next_move = move_list.get_move(ms_i, item_id);
+    uint32_t preference = move_list.get_preference(ms_i, item_id);
 
     //Set target
     switch (move_type)
@@ -441,8 +443,8 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
             target_x = state.snakes[target_snake].body.head_x;
             target_y = state.snakes[target_snake].body.head_y;
             //Override target each move
-            move_list.set_target_x(snake_id, item_id, target_x);
-            move_list.set_target_y(snake_id, item_id, target_y);
+            move_list.set_target_x(ms_i, item_id, target_x);
+            move_list.set_target_y(ms_i, item_id, target_y);
             break;
         }
         case MOVETYPE_TAIL:
@@ -452,8 +454,8 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
             target_x = state.snakes[target_snake].body.tail_x;
             target_y = state.snakes[target_snake].body.tail_y;
             //Override target each move
-            move_list.set_target_x(snake_id, item_id, target_x);
-            move_list.set_target_y(snake_id, item_id, target_y);
+            move_list.set_target_x(ms_i, item_id, target_x);
+            move_list.set_target_y(ms_i, item_id, target_y);
             break;
         }
         case MOVETYPE_FIXED:
@@ -470,8 +472,8 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
             //Valid move, return
             snake.next_move = next_move;
             //Override target each move
-            move_list.set_target_x(snake_id, item_id, curr_x+DX[next_move]);
-            move_list.set_target_y(snake_id, item_id, curr_y+DY[next_move]);
+            move_list.set_target_x(ms_i, item_id, curr_x+DX[next_move]);
+            move_list.set_target_y(ms_i, item_id, curr_y+DY[next_move]);
             return;
         }
     }
