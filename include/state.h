@@ -154,7 +154,6 @@ struct State
 
     void SimulateTurn();
     void ReadTurnInputs(bool set_time=true);
-    uint64_t HashState() const;
 
     inline bool IsTerminal() const { return rival_snakes_left==0 || snakes_left==0 || powers_left==0; }
 };
@@ -349,47 +348,8 @@ void State::SimulateTurn()
         if (!found_support) current_fall++;
     }
 }
+
 #pragma endregion //Simulate state
-
-uint64_t State::HashState() const
-{
-    const uint64_t FNV_PRIME = 0x100000001b3ULL;
-    uint64_t hash = 0xcbf29ce484222325ULL;
-    
-    // Power masks
-    for (int x=X_DISP; x<X_DISP+WIDTH; x++)
-    {
-        hash ^= power_bitmask[x];
-        hash *= FNV_PRIME;
-    }
-
-    //Snakes
-    for (int i=0; i<SNAKES_PER_PLAYER*2; i++)
-    {
-        hash ^= uint64_t(i); //Snake ID (in case of empty)
-        hash *= FNV_PRIME;
-
-        if (!IsSnakeAlive(i)) continue;
-        
-        //Add all snake parts in order
-        hash ^= uint64_t(snakes[i].body.tail_x);
-        hash *= FNV_PRIME;
-        hash ^= uint64_t(snakes[i].body.tail_y);
-        hash *= FNV_PRIME;
-        for (int x=snakes[i].min_w; x <= snakes[i].max_w; x++)
-        {
-            hash ^= uint64_t(snakes[i].mask[x]);
-            hash *= FNV_PRIME;
-        }
-        hash ^= uint64_t(snakes[i].body.head_x);
-        hash *= FNV_PRIME;
-        hash ^= uint64_t(snakes[i].body.head_y);
-        hash *= FNV_PRIME;
-    }
-
-    return hash;
-}
-
 #pragma endregion //State
 #pragma region inputs
 
