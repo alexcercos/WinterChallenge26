@@ -56,17 +56,20 @@ constexpr uint64_t MAX_MUTATIONS = 10;
 
 constexpr int MUTATE_FIRST_PROB = 5; //Force mutate first index (all snakes)
 
-constexpr int W_MUTATE_RANDOM   = 10; // Set random move
-constexpr int W_MUTATE_DRIFT    = 20; // Shift target
-constexpr int W_MUTATE_MARGIN   = 20; // Shift move margin
-constexpr int W_MUTATE_PREF     = 15; // Change move preference
-constexpr int W_MUTATE_SN_SOLID =  5; // Flip greedy bit
-constexpr int W_MUTATE_PW_SOLID =  5; // Flip power-as-solid bit
-constexpr int W_MUTATE_DELETE   = 10; // Delete move
-constexpr int W_MUTATE_INSERT   = 10; // Insert random move
+constexpr int W_MUTATE_TGT_PW   = 40; // Target close power source
+constexpr int W_MUTATE_TAIL     = 25; // Target other own snake tail
+constexpr int W_MUTATE_DRIFT    =  8; // Shift target
+constexpr int W_MUTATE_MARGIN   =  8; // Shift move margin
 constexpr int W_MUTATE_INTERP   =  5; // Insert interpolated move
+constexpr int W_MUTATE_SN_SOLID =  4; // Flip snake-as-solid bit
+constexpr int W_MUTATE_RANDOM   =  2; // Set random move
+constexpr int W_MUTATE_PREF     =  2; // Change move preference
+constexpr int W_MUTATE_PW_SOLID =  2; // Flip power-as-solid bit
+constexpr int W_MUTATE_DELETE   =  2; // Delete move
+constexpr int W_MUTATE_INSERT   =  2; // Insert random move
 
 constexpr int CMUT_MAXDRIFT = 2; //Maximum target drift in either direction
+constexpr int CMUT_POW_RANGE = 4; //Range to look for power targets
 
 //LOOKUPS
 

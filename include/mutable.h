@@ -80,6 +80,8 @@ struct MutableList
     inline void MutateDelete(int snk, int idx);
     inline void MutateInsert(int snk, int idx);
     inline void MutateInterpolate(int snk, int idx);
+    inline void MutateTargetPower(int snk, int idx, bool is_player, const State &state);
+    inline void MutateTargetSnakeTail(int snk, int idx, bool is_player, const State &state);
 };
 
 void MutableList::RemoveLastMove()
@@ -221,49 +223,114 @@ void MutableList::MutateInterpolate(int snk, int idx)
     }
 }
 
-//Cummulative mutation weights (for if-else)
-constexpr int CWM1_RANDOM   =                 W_MUTATE_RANDOM;
-constexpr int CWM2_DRIFT    = CWM1_RANDOM   + W_MUTATE_DRIFT;
-constexpr int CWM3_MARGIN   = CWM2_DRIFT    + W_MUTATE_MARGIN;
-constexpr int CWM4_PREF     = CWM3_MARGIN   + W_MUTATE_PREF;
-constexpr int CWM5_SN_SOLID = CWM4_PREF     + W_MUTATE_SN_SOLID;
-constexpr int CWM6_PW_SOLID = CWM5_SN_SOLID + W_MUTATE_PW_SOLID;
-constexpr int CWM7_DELETE   = CWM6_PW_SOLID + W_MUTATE_DELETE;
-constexpr int CWM8_INSERT   = CWM7_DELETE   + W_MUTATE_INSERT;
-constexpr int CWM_TOTAL_W   = CWM8_INSERT   + W_MUTATE_INTERP;
+void MutableList::MutateTargetPower(int snk, int idx, bool is_player, const State &state)
+{
+    set_random(snk, idx); //Randomize params
+    int real_snake_id = snk + (is_player ? SNAKES_PER_PLAYER*PLAYER_ID : SNAKES_PER_PLAYER*(1-PLAYER_ID));
 
-void PerformMutation(MutableList &move_list, int s, int item)
+    //Selection based on previous index target X
+    int prev_x;
+    if (idx == 0)
+        prev_x = state.snakes[real_snake_id].body.head_x;
+    else
+        prev_x = get_target_y(snk, idx-1);
+
+    //Pick random nearby target
+    int min_x = max(prev_x-CMUT_POW_RANGE, X_DISP);
+    int max_x = min(prev_x+CMUT_POW_RANGE, X_DISP+WIDTH-1);
+
+    for (int tries=0; tries<3; tries++)
+    {
+        int pick_x = randMod(max_x-min_x+1) + min_x;
+    
+        if (state.power_bitmask[pick_x]==0) 
+            continue;
+        
+        //Pick random bit
+        int pow_count = __builtin_popcountll(state.power_bitmask[pick_x]);
+        int pick_y = select_kth_bit(state.power_bitmask[pick_x], randMod(pow_count));
+        set_target_x(snk, idx, pick_x);
+        set_target_x(snk, idx, pick_y);
+        return;
+    }
+}
+
+void MutableList::MutateTargetSnakeTail(int snk, int idx, bool is_player, const State &state)
+{
+    int real_snake_id = snk + (is_player ? SNAKES_PER_PLAYER*PLAYER_ID : SNAKES_PER_PLAYER*(1-PLAYER_ID));
+
+    set_move_type(snk, idx, MOVETYPE_TAIL);
+    
+    int total_snakes = is_player ? state.snakes_left : state.rival_snakes_left;
+    if (total_snakes==1)
+    {
+        set_snake_id(snk, idx, snk); //Only itself left
+        return;
+    }
+    int target_snk = randMod(total_snakes);
+    
+    for (int i=0; i<MAX_PLAYER_SNAKES*2; i++)
+    {
+        if (IsPlayerSnake(i) != is_player) continue;
+        if (target_snk==0)
+        {
+            set_snake_id(snk, idx, i);
+            return;
+        }
+        target_snk--;
+    }
+}
+
+
+//Cummulative mutation weights (for if-else)
+constexpr int CWM1_TGT_PW   =               + W_MUTATE_TGT_PW;
+constexpr int CWM2_TAIL     = CWM1_TGT_PW   + W_MUTATE_TAIL;
+constexpr int CWM3_DRIFT    = CWM2_TAIL     + W_MUTATE_DRIFT;
+constexpr int CWM4_MARGIN   = CWM3_DRIFT    + W_MUTATE_MARGIN;
+constexpr int CWM5_INTERP   = CWM4_MARGIN   + W_MUTATE_INTERP;
+constexpr int CWM6_SN_SOLID = CWM5_INTERP   + W_MUTATE_SN_SOLID;
+constexpr int CWM7_RANDOM   = CWM6_SN_SOLID + W_MUTATE_RANDOM;
+constexpr int CWM8_PREF     = CWM7_RANDOM   + W_MUTATE_PREF;
+constexpr int CWM9_PW_SOLID = CWM8_PREF     + W_MUTATE_PW_SOLID;
+constexpr int CWM10_DELETE  = CWM9_PW_SOLID + W_MUTATE_DELETE;
+constexpr int CWM_TOTAL_W   = CWM10_DELETE  + W_MUTATE_INSERT;
+
+void PerformMutation(const State &state, bool is_player, MutableList &move_list, int s, int item)
 {
     int mut_type = randMod(CWM_TOTAL_W);
 
-    if (mut_type < CWM1_RANDOM)
-        move_list.MutateRandom(s, item);
-    else if (mut_type < CWM2_DRIFT)
+    if (mut_type < CWM1_TGT_PW)
+        move_list.MutateTargetPower(s, item, is_player, state);
+    else if (mut_type < CWM2_TAIL)
+        move_list.MutateTargetSnakeTail(s, item, is_player, state);
+    else if (mut_type < CWM3_DRIFT)
         move_list.MutateDrift(s, item);
-    else if (mut_type < CWM3_MARGIN)
+    else if (mut_type < CWM4_MARGIN)
         move_list.MutateMargin(s, item);
-    else if (mut_type < CWM4_PREF)
-        move_list.MutatePreference(s, item);
-    else if (mut_type < CWM5_SN_SOLID)
-        move_list.MutateSnakeSolid(s, item);
-    else if (mut_type < CWM6_PW_SOLID)
-        move_list.MutatePowerSolid(s, item);
-    else if (mut_type < CWM7_DELETE)
-        move_list.MutateDelete(s, item);
-    else if (mut_type < CWM8_INSERT)
-        move_list.MutateInsert(s, item);
-    else // INTERP
+    else if (mut_type < CWM5_INTERP)
         move_list.MutateInterpolate(s, item);
+    else if (mut_type < CWM6_SN_SOLID)
+        move_list.MutateSnakeSolid(s, item);
+    else if (mut_type < CWM7_RANDOM)
+        move_list.MutateRandom(s, item);
+    else if (mut_type < CWM8_PREF)
+        move_list.MutatePreference(s, item);
+    else if (mut_type < CWM9_PW_SOLID)
+        move_list.MutatePowerSolid(s, item);
+    else if (mut_type < CWM10_DELETE)
+        move_list.MutateDelete(s, item);
+    else // INSERT
+        move_list.MutateInsert(s, item);
 }
 
-int Mutate(MutableList &move_list, int mut_amount, int max_move, int min_move=0)
+int Mutate(const State &state, bool is_player, MutableList &move_list, int mut_amount, int max_move, int min_move=0)
 {
     int lowest_real_tick = max_move;
 
     if (min_move==0 && randMod(100)<MUTATE_FIRST_PROB)
     {
         for (int i=0; i<SNAKES_PER_PLAYER; i++)
-            PerformMutation(move_list, i, 0);
+            PerformMutation(state, is_player, move_list, i, 0);
         lowest_real_tick = 0;
     }
 
@@ -292,7 +359,7 @@ int Mutate(MutableList &move_list, int mut_amount, int max_move, int min_move=0)
             current_tick += duration;
         }
 
-        PerformMutation(move_list, s, selected_item);
+        PerformMutation(state, is_player, move_list, s, selected_item);
     }
 
     return lowest_real_tick;
@@ -336,8 +403,10 @@ inline bool PositionSolid(const State &state, int px, int py, bool power_solid, 
     return false;
 }
 
-void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id, const MutableList &move_list)
+void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id, MutableList &move_list)
 {
+    //Override targets for power mutations
+
     //Move margin checked outside
     auto& snake = state.snakes[snake_id];
     int16_t curr_x = snake.body.head_x;
@@ -361,6 +430,9 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
             
             target_x = state.snakes[target_snake].body.head_x;
             target_y = state.snakes[target_snake].body.head_y;
+            //Override target each move
+            move_list.set_target_x(snake_id, item_id, target_x);
+            move_list.set_target_y(snake_id, item_id, target_y);
             break;
         }
         case MOVETYPE_TAIL:
@@ -369,6 +441,9 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
 
             target_x = state.snakes[target_snake].body.tail_x;
             target_y = state.snakes[target_snake].body.tail_y;
+            //Override target each move
+            move_list.set_target_x(snake_id, item_id, target_x);
+            move_list.set_target_y(snake_id, item_id, target_y);
             break;
         }
         case MOVETYPE_FIXED:
@@ -384,6 +459,9 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
                 break;
             //Valid move, return
             snake.next_move = next_move;
+            //Override target each move
+            move_list.set_target_x(snake_id, item_id, curr_x+DX[next_move]);
+            move_list.set_target_y(snake_id, item_id, curr_y+DY[next_move]);
             return;
         }
     }

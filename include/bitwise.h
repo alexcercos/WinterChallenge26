@@ -38,3 +38,13 @@ template <typename T>
 constexpr void remove_lowest_set_bit(T &x) {
     x &= (x - 1);
 }
+
+inline int select_kth_bit(uint64_t x, int k)
+{
+    while (k--)
+    {
+        x &= (x - 1); // remove lowest set bit
+    }
+
+    return __builtin_ctzll(x);
+}
