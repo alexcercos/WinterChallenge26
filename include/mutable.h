@@ -133,6 +133,16 @@ void MutableList::MutateRandom(int snk, int idx)
     set_random(snk, idx);
 }
 
+void MutableList::MutateDrift(int snk, int idx)
+{
+    int tx = get_target_x(snk, idx);
+    int ty = get_target_y(snk, idx);
+    tx = clamp(tx + int(randMod(CMUT_MAXDRIFT*2+1) - CMUT_MAXDRIFT), 0, 63);
+    ty = clamp(ty + int(randMod(CMUT_MAXDRIFT*2+1) - CMUT_MAXDRIFT), 0, 63);
+    set_target_x(snk, idx, tx);
+    set_target_y(snk, idx, ty);
+}
+
 void MutableList::MutateMargin(int snk, int idx)
 {
     // Time Shifting (Margin adjust)

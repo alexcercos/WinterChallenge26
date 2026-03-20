@@ -61,6 +61,7 @@ void Snake::DropSnake(int fall)
     for (int i=min_w; i<=max_w; i++)
         mask[i] <<= fall;
     
+    max_h += fall;
     body.apply_fall(fall);
 }
 
@@ -148,7 +149,6 @@ struct State
     inline bool HasPower(int16_t x, int16_t y) { return check_bit(power_bitmask[x],y); }
 
     inline bool IsSnakeAlive(int s) const { return check_bit(alive_snake_mask, s); }
-    inline void ToggleSnake(int s) { toggle_bit(alive_snake_mask, s); }
 
     inline void KillSnake(int s);
     inline void CollideSnake(int s);
@@ -166,7 +166,7 @@ void State::KillSnake(int s)
 {
     assert(IsSnakeAlive(s));
 
-    ToggleSnake(s);
+    toggle_bit(alive_snake_mask, s);
     if (IsPlayerSnake(s))
         snakes_left--;
     else
@@ -205,7 +205,6 @@ void State::SimulateTurn()
 {
     turn++;
 
-    uint64_t solid_parts[GRID_SIZE] = {};
     memset(cache_snakemask, 0, sizeof(cache_snakemask));
 
     // ---------Do moves---------
@@ -224,8 +223,6 @@ void State::SimulateTurn()
 
         if (out_of_bounds(x,y))
             KillSnake(s);
-        else
-            snake.ToggleMaskFromGrid(solid_parts);
     }
 
     // ---------Do eats---------
@@ -250,9 +247,6 @@ void State::SimulateTurn()
             int16_t tx = snakes[s].body.tail_x;
             int16_t ty = snakes[s].body.tail_y;
             snakes[s].RemoveTail();
-            //Remove tail
-            assert(check_bit(solid_parts[tx], ty));
-            clear_bit(solid_parts[tx], ty);
         }
     }
 
@@ -265,6 +259,13 @@ void State::SimulateTurn()
     }
 
     // ---------Do beheadings---------
+
+    uint64_t solid_parts[GRID_SIZE] = {};
+    for (int s = 0; s < MAX_PLAYER_SNAKES * 2; s++)
+    {
+        if (!IsSnakeAlive(s)) continue;
+        snakes[s].ToggleMaskFromGrid(solid_parts);
+    }
 
     uint32_t collided_snakes = 0;
 
@@ -282,7 +283,6 @@ void State::SimulateTurn()
         }
         else
         {
-            //Don't add bit to avoid early collisions
             snakes[s].AddHead(x,y);
         }
     }
@@ -327,11 +327,12 @@ void State::SimulateTurn()
         uint16_t check = remaining_snakes;
         while (check>0)
         {
-            int s_i = lowest_set_bit(check);
+            int s_i = __builtin_ctz(check);
             remove_lowest_set_bit(check);
             auto &snake = snakes[s_i];
 
-            if (current_fall + snake.max_h >= GRID_SIZE)
+            int snake_fall = current_fall + snake.max_h;
+            if (snake_fall >= GRID_SIZE)
             {
                 //Excedes bounds, kill
                 KillSnake(s_i);
@@ -369,6 +370,7 @@ void State::SimulateTurn()
 template<typename ST>
 void ReadGrid(ST &stream)
 {
+    memset(grid_columns, 0, sizeof(grid_columns));
     stream >> PLAYER_ID >> WIDTH >> HEIGHT; stream.ignore();
     turn_start = T_NOW;
 
@@ -422,6 +424,8 @@ bool Snake::ProcessInputs(string body_str)
         int x, y;
         sscanf(segment.c_str(), "%d,%d", &x, &y);
 
+        x+=X_DISP;
+        y+=Y_DISP;
         if (x<0 || x>=GRID_SIZE || y<0 || y>=GRID_SIZE)
         {
             cerr<<"WARNING: snake out of bounds!!"<<endl;
@@ -434,7 +438,8 @@ bool Snake::ProcessInputs(string body_str)
         min_w = (min_w > x) ?  x : min_w;
         max_w = (max_w < x) ?  x : max_w;
         max_h = (max_h < y) ?  y : max_h;
-        mask[x] ^= (1ULL << y);
+        assert(!check_bit(mask[x], y));
+        set_bit(mask[x], y);
     }
     return true;
 }
@@ -442,11 +447,13 @@ bool Snake::ProcessInputs(string body_str)
 template<typename ST>
 void State::ReadTurnInputs(ST &stream, bool set_time /*=true*/)
 {
+    memset(this, 0, sizeof(*this));
+
     stream >> powers_left; stream.ignore();
     turn_start = T_NOW;
     
-    memset(power_bitmask, 0, sizeof(power_bitmask));
-    memset(cache_snakemask, 0, sizeof(cache_snakemask));
+    // memset(power_bitmask, 0, sizeof(power_bitmask));
+    // memset(cache_snakemask, 0, sizeof(cache_snakemask));
     
     for (int i = 0; i < powers_left; i++)
     {
@@ -481,7 +488,7 @@ void State::ReadTurnInputs(ST &stream, bool set_time /*=true*/)
             continue; //Out of bounds
 
         snakes[s_i].ToggleMaskFromGrid(cache_snakemask);
-        ToggleSnake(s_i);
+        toggle_bit(alive_snake_mask, s_i);
 
         if (IsPlayerSnake(s_i))
             snakes_left++;

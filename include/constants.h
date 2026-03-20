@@ -12,7 +12,7 @@ constexpr int MAX_HEIGHT = 24;
 constexpr int MAX_TURNS = 200;
 
 constexpr int X_DISP = 10; //Displace in mask lookup position
-constexpr int Y_DISP = 64 - MAX_HEIGHT + 8; //Some margin for down-drops
+constexpr int Y_DISP = 64 - MAX_HEIGHT - 8; //Some margin for down-drops
 constexpr int GRID_SIZE = 64; //For simmetry purposes
 
 constexpr uint32_t D_UP = 0;     // 00
@@ -113,7 +113,7 @@ constexpr array<float, INIT_LIMIT_MOVES> generate_decay_table()
     
     const float lnK = logf(DECAY_TARGET); 
 
-    for (int t = 0; t <= INIT_LIMIT_MOVES; ++t)
+    for (int t = 0; t < INIT_LIMIT_MOVES; ++t)
     {
         // Formula: exp( (t / horizon) * ln(K) )
         // Result: When t=0, exp(0) = 1.0

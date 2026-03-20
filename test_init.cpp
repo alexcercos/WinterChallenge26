@@ -24,7 +24,6 @@ float lowest_heuristic[TEST_CASES];
 MutableList player_moves[TEST_CASES];
 
 int total_iterations = 0;
-float avg_iterations = 0;
 
 float PlayerSingleHeuristic(State &st) //This only for player
 {
@@ -174,7 +173,7 @@ int main(int argc, char *argv[])
     {
         for (int t=0; t<TEST_CASES; t++)
         {
-            State init_state;
+            State init_state = {};
             ifstream file("example/"+to_string(t)+".txt");
             ReadGrid(file);
             ReadSnakeIds(file);
@@ -209,6 +208,29 @@ int main(int argc, char *argv[])
         }
         
         tests_run++;
+
+        //Print stats
         system("cls");
+        cerr << fixed << setprecision(3);
+
+        // Header
+        cerr << setw(6)  << "Test"
+            << setw(12) << "Most"
+            << setw(12) << "Highest"
+            << setw(12) << "Average"
+            << setw(12) << "Lowest"
+            << endl;
+        cerr << string(54, '-') << endl;
+        for (int i = 0; i < TEST_CASES; i++)
+        {
+            cerr << setw(6)  << i
+                << setw(12) << most_found[i]
+                << setw(12) << highest_heuristic[i]
+                << setw(12) << average_heuristic[i]
+                << setw(12) << lowest_heuristic[i]
+                << endl;
+        }
+        cerr<<"Iterations per second: "<<total_iterations/T_DURATION(abs_start, T_NOW)<<" ("<<tests_run<<" tests)"<<endl;
+        //Print stats (add aggregate optim % later)
     }
 }
