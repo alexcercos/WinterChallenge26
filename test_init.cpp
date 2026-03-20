@@ -17,6 +17,7 @@ using namespace std::chrono;
 constexpr uint64_t LOCAL_INIT_TIME_MCS = 2'000'000; //Is slower in local
 constexpr int TEST_CASES = 10;
 
+int total_pows[TEST_CASES];
 int most_found[TEST_CASES];
 float highest_heuristic[TEST_CASES];
 float average_heuristic[TEST_CASES];
@@ -180,9 +181,9 @@ int main(int argc, char *argv[])
             init_state.ReadTurnInputs(file, false);
             file.close();
             
-            int total_pows = init_state.powers_left;
+            total_pows[t] = init_state.powers_left;
             int iterations = 0;
-            int less_remaining = total_pows;
+            int less_remaining = total_pows[t];
             
             if (!continuous_optimize)
                 player_moves[t].InitializeRandom();
@@ -200,8 +201,8 @@ int main(int argc, char *argv[])
             OptimizeInitial(init_state, player_moves[t], LOCAL_INIT_TIME_MCS, iterations, less_remaining);
 
             total_iterations += iterations;
-            if (total_pows - less_remaining > most_found[t])
-                most_found[t] = total_pows - less_remaining;
+            if (total_pows[t] - less_remaining > most_found[t])
+                most_found[t] = total_pows[t] - less_remaining;
             if (player_moves[t].heuristic > highest_heuristic[t])
                 highest_heuristic[t] = player_moves[t].heuristic;
             if (player_moves[t].heuristic < lowest_heuristic[t] || (lowest_heuristic[t]<=0))
@@ -225,8 +226,11 @@ int main(int argc, char *argv[])
         cerr << string(54, '-') << endl;
         for (int i = 0; i < TEST_CASES; i++)
         {
+            ostringstream oss;
+            oss << most_found[i] << "/" << total_pows[i];
+
             cerr << setw(6)  << i
-                << setw(12) << most_found[i]
+                << setw(12) << oss.str()
                 << setw(12) << highest_heuristic[i]
                 << setw(12) << average_heuristic[i]
                 << setw(12) << lowest_heuristic[i]

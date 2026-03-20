@@ -82,7 +82,7 @@ constexpr uint64_t POW_DIST_MASKS[CMUT_POW_RANGE] =
     0x0014224100412214,
 };
 //Heuristic weights added by being close to target sources (<< score from eating)
-constexpr float POW_DIST_H_WEIGHT[CMUT_POW_RANGE] = { 0.2f, 0.1f, 0.05f, 0.01f };
+constexpr float POW_DIST_H_WEIGHT[CMUT_POW_RANGE] = { 0.05f, 0.02f, 0.007f, 0.003f };
 
 
 //Move preference: each pair should be symmetrical
