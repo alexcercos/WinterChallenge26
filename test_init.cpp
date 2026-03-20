@@ -185,6 +185,7 @@ int main(int argc, char *argv[])
             int iterations = 0;
             int less_remaining = total_pows[t];
             
+            player_moves[t].heuristic = 0;
             if (!continuous_optimize)
                 player_moves[t].InitializeRandom();
             
@@ -205,9 +206,11 @@ int main(int argc, char *argv[])
                 most_found[t] = total_pows[t] - less_remaining;
             if (player_moves[t].heuristic > highest_heuristic[t])
                 highest_heuristic[t] = player_moves[t].heuristic;
-            if (player_moves[t].heuristic < lowest_heuristic[t] || (lowest_heuristic[t]<=0))
+            if ((player_moves[t].heuristic < lowest_heuristic[t]) || (lowest_heuristic[t]<=0))
                 lowest_heuristic[t] = player_moves[t].heuristic;
             average_heuristic[t] = (average_heuristic[t]*tests_run+player_moves[t].heuristic)/(tests_run+1);
+            cerr << fixed << setprecision(3)<<"Completed "<<t<<": "<<player_moves[t].heuristic
+                <<" "<<(total_pows[t]-less_remaining)<<"/"<<total_pows[t]<<" -> "<<iterations<<" it."<<endl;
         }
         
         tests_run++;
@@ -236,7 +239,7 @@ int main(int argc, char *argv[])
                 << setw(12) << lowest_heuristic[i]
                 << endl;
         }
-        cerr<<"Iterations per second: "<<total_iterations/(T_DURATION(abs_start, T_NOW)/1'000'000)<<" ("<<tests_run<<" tests)"<<endl;
+        cerr<<"Iterations per second: "<<total_iterations/(T_DURATION(abs_start, T_NOW)/1'000'000)<<" ("<<tests_run<<" tests)"<<endl<<endl;
         //Print stats (add aggregate optim % later)
     }
 }

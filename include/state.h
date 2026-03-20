@@ -131,7 +131,7 @@ void Snake::ToggleMaskFromGrid(uint64_t (&cols)[GRID_SIZE])
 #pragma endregion
 #pragma region State
 
-struct State
+struct alignas(32) State
 {
     Snake snakes[MAX_PLAYER_SNAKES*2];
 
