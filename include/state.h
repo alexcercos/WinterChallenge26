@@ -133,7 +133,8 @@ struct State
 {
     Snake snakes[MAX_PLAYER_SNAKES*2];
 
-    uint64_t power_bitmask[MAX_WIDTH]; //Save bits
+    uint64_t cache_snakemask[GRID_SIZE]; //For mutations
+    uint64_t power_bitmask[GRID_SIZE]; //Save bits
     int16_t powers_left;
 
     int16_t score, rival_score;
@@ -200,6 +201,7 @@ void State::UpdateScore(int snake_id, int16_t score_diff)
 void State::SimulateTurn()
 {
     uint64_t solid_parts[GRID_SIZE] = {};
+    memset(cache_snakemask, 0, sizeof(cache_snakemask));
 
     // ---------Do moves---------
 
@@ -347,6 +349,12 @@ void State::SimulateTurn()
         }
         if (!found_support) current_fall++;
     }
+
+    for (int s = 0; s < MAX_PLAYER_SNAKES * 2; s++)
+    {
+        if (!IsSnakeAlive(s)) continue;
+        snakes[s].ToggleMaskFromGrid(cache_snakemask);
+    }
 }
 
 #pragma endregion //Simulate state
@@ -428,6 +436,7 @@ void State::ReadTurnInputs(bool set_time /*=true*/)
     turn_start = T_NOW;
     
     memset(power_bitmask, 0, sizeof(power_bitmask));
+    memset(cache_snakemask, 0, sizeof(cache_snakemask));
     
     for (int i = 0; i < powers_left; i++)
     {
@@ -462,6 +471,7 @@ void State::ReadTurnInputs(bool set_time /*=true*/)
         if (!snakes[s_i].ProcessInputs(body))
             continue; //Out of bounds
 
+        snakes[s_i].ToggleMaskFromGrid(cache_snakemask);
         ToggleSnake(s_i);
 
         if (IsPlayerSnake(s_i))
