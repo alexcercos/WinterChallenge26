@@ -197,14 +197,15 @@ void State::UpdateScore(int snake_id, int16_t score_diff)
     }
 }
 
+#pragma region simulate state
 void State::SimulateTurn()
 {
     uint64_t solid_parts[GRID_SIZE] = {};
 
     // ---------Do moves---------
 
-    pair<int16_t,int16_t> next_heads[SNAKES_PER_PLAYER*2];
-    for (int s = 0; s < SNAKES_PER_PLAYER * 2; s++)
+    pair<int16_t,int16_t> next_heads[MAX_PLAYER_SNAKES*2];
+    for (int s = 0; s < MAX_PLAYER_SNAKES * 2; s++)
     {
         if (!IsSnakeAlive(s)) continue;
 
@@ -222,11 +223,9 @@ void State::SimulateTurn()
     }
 
     // ---------Do eats---------
+    pair<int16_t,int16_t> eaten[MAX_PLAYER_SNAKES*2] = {}; //0,0 is always empty
 
-    int16_t total_eats = 0;
-    pair<int16_t,int16_t> eaten[MAX_PLAYER_SNAKES*2];
-
-    for (int s = 0; s < SNAKES_PER_PLAYER * 2; s++)
+    for (int s = 0; s < MAX_PLAYER_SNAKES * 2; s++)
     {
         if (!IsSnakeAlive(s)) continue;
 
@@ -237,18 +236,8 @@ void State::SimulateTurn()
             UpdateScore(s, 1);
 
             //Insert new item
-            eaten[total_eats] = make_pair(x,y); 
-            total_eats++;
+            eaten[s] = make_pair(x,y); 
 
-            for (int e=0; e<total_eats-1; e++)
-            {
-                auto [ex,ey] = eaten[e];
-                if (ex==x && ey==y) //Already eaten, ignore item
-                {
-                    total_eats--;
-                    break;
-                }
-            }
         }
         else //Remove tail
         {
@@ -261,18 +250,19 @@ void State::SimulateTurn()
         }
     }
 
-    for (int e=0; e<total_eats; e++)
+    for (int e=0; e<MAX_PLAYER_SNAKES; e++)
     {
         auto [x,y] = eaten[e];
+        if (check_bit(power_bitmask[x],y))
+            powers_left--;
         clear_bit(power_bitmask[x], y);
-        powers_left--;
     }
 
     // ---------Do beheadings---------
 
     uint32_t collided_snakes = 0;
 
-    for (int s = 0; s < SNAKES_PER_PLAYER * 2; s++)
+    for (int s = 0; s < MAX_PLAYER_SNAKES * 2; s++)
     {
         if (!IsSnakeAlive(s)) continue;
 
@@ -291,10 +281,10 @@ void State::SimulateTurn()
         }
     }
     //Check head-head collisions
-    for (int i = 0; i < SNAKES_PER_PLAYER*2-1; i++)
+    for (int i = 0; i < MAX_PLAYER_SNAKES*2-1; i++)
     {
         if (!IsSnakeAlive(i)) continue;
-        for (int j = i+1; j < SNAKES_PER_PLAYER*2; j++)
+        for (int j = i+1; j < MAX_PLAYER_SNAKES*2; j++)
         {
             if (!IsSnakeAlive(j)) continue;
             if (next_heads[i] == next_heads[j])
@@ -314,13 +304,6 @@ void State::SimulateTurn()
                 set_bit(collided_snakes, j);
             }
         }
-    }
-    //Add snake heads to mask
-    for (int i = 0; i < SNAKES_PER_PLAYER*2; i++)
-    {
-        if (check_bit(collided_snakes, i)) continue; //Could not move
-        int16_t x = snakes[i].body.head_x;
-        int16_t y = snakes[i].body.head_y;
     }
     
     for (int x=0; x<GRID_SIZE; x++)
@@ -342,7 +325,7 @@ void State::SimulateTurn()
             remove_lowest_set_bit(check);
             auto &snake = snakes[s_i];
 
-            if (current_fall > GRID_SIZE - snake.max_h)
+            if (current_fall + snake.max_h >= GRID_SIZE)
             {
                 //Excedes bounds, kill
                 KillSnake(s_i);
@@ -356,8 +339,8 @@ void State::SimulateTurn()
                 uint64_t supports = solid_parts[w] & (snakes[s_i].mask[w]<<(current_fall+1));
                 if (supports>0)
                 {
-                    snake.ToggleMaskFromGrid(solid_parts);
                     snake.DropSnake(current_fall);
+                    snake.ToggleMaskFromGrid(solid_parts);
                     clear_bit(remaining_snakes, s_i);
                     found_support = true;
                 }
@@ -366,6 +349,7 @@ void State::SimulateTurn()
         if (!found_support) current_fall++;
     }
 }
+#pragma endregion //Simulate state
 
 uint64_t State::HashState() const
 {
@@ -406,7 +390,7 @@ uint64_t State::HashState() const
     return hash;
 }
 
-#pragma endregion
+#pragma endregion //State
 #pragma region inputs
 
 void ReadGrid()
