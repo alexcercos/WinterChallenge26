@@ -350,6 +350,7 @@ void State::SimulateTurn()
                     snake.ToggleMaskFromGrid(solid_parts);
                     clear_bit(remaining_snakes, s_i);
                     found_support = true;
+                    break;
                 }
             }
         }

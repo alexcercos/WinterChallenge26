@@ -182,7 +182,7 @@ int main(int argc, char *argv[])
             
             int total_pows = init_state.powers_left;
             int iterations = 0;
-            int highest_eaten = 0;
+            int less_remaining = total_pows;
             
             if (!continuous_optimize)
                 player_moves[t].InitializeRandom();
@@ -197,9 +197,11 @@ int main(int argc, char *argv[])
                 init_state.KillSnake(s);
             }
 
-            OptimizeInitial(init_state, player_moves[t], LOCAL_INIT_TIME_MCS, iterations, highest_eaten);
+            OptimizeInitial(init_state, player_moves[t], LOCAL_INIT_TIME_MCS, iterations, less_remaining);
 
             total_iterations += iterations;
+            if (total_pows - less_remaining > most_found[t])
+                most_found[t] = total_pows - less_remaining;
             if (player_moves[t].heuristic > highest_heuristic[t])
                 highest_heuristic[t] = player_moves[t].heuristic;
             if (player_moves[t].heuristic < lowest_heuristic[t] || (lowest_heuristic[t]<=0))
@@ -230,7 +232,7 @@ int main(int argc, char *argv[])
                 << setw(12) << lowest_heuristic[i]
                 << endl;
         }
-        cerr<<"Iterations per second: "<<total_iterations/T_DURATION(abs_start, T_NOW)<<" ("<<tests_run<<" tests)"<<endl;
+        cerr<<"Iterations per second: "<<total_iterations/(T_DURATION(abs_start, T_NOW)/1'000'000)<<" ("<<tests_run<<" tests)"<<endl;
         //Print stats (add aggregate optim % later)
     }
 }
