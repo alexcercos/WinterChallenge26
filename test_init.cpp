@@ -14,202 +14,201 @@ using namespace std::chrono;
 #include "include/state.h"
 #include "include/mutable.h"
 
-//Variables
+constexpr uint64_t LOCAL_INIT_TIME_MCS = 2'000'000; //Is slower in local
+constexpr int TEST_CASES = 10;
 
-MutableList player_list;
-MutableList rival_list;
-int game_turn = 0;
+int most_found[TEST_CASES];
+float highest_heuristic[TEST_CASES];
+float average_heuristic[TEST_CASES];
+float lowest_heuristic[TEST_CASES];
+MutableList player_moves[TEST_CASES];
 
-//Current and cached (all turns)
-State state_list[TOTAL_STATES];
-float cache_heuristic[TOTAL_STATES];
-int current_terminal_index = MAX_TURNS; //To avoid simulating further
+int total_iterations = 0;
+float avg_iterations = 0;
 
-//Candidate functions
-State work_state_list[TOTAL_STATES];
-float work_cache_heuristic[TOTAL_STATES];
-int work_terminal = MAX_TURNS;
-
-void CommitToBest(int start_tick, int rolling_window)
+float PlayerSingleHeuristic(State &st) //This only for player
 {
-    int end_search = game_turn + rolling_window;
-    if (end_search > work_terminal) end_search = work_terminal;
+    float score = st.score;
 
-    // Update the global horizon
-    current_terminal_index = work_terminal;
-
-    // memcpy is very fast for contiguous blocks
-    int num_elements = (end_search - start_tick) + 1;
-    if (num_elements > 0)
+    for (int s=0; s<SNAKES_PER_PLAYER; s++)
     {
-        memcpy(&state_list[start_tick], &work_state_list[start_tick], num_elements * sizeof(State));
-        memcpy(&cache_heuristic[start_tick], &work_cache_heuristic[start_tick], num_elements * sizeof(float));
-    }
-}
+        if (!st.IsSnakeAlive(s+player_diff)) continue;
+        auto &snake = st.snakes[s+player_diff];
 
-void InitStateCache()
-{
-    //Kill rival snakes
-    for (int i=0; i<SNAKES_PER_PLAYER; i++)
-    {
-        int idx = (1-PLAYER_ID)*SNAKES_PER_PLAYER + i;
-        state_list[game_turn].alive_snake_mask ^= (1U << idx);
-        state_list[game_turn].snakes[idx].ToggleMaskFromGrid(state_list[game_turn].all_snake_bitmask);
-        state_list[game_turn].snakes[idx].ClearSnake();
-    }
-    state_list[game_turn].rival_score = 0;
+        //Generate close-bitmask (7x7)
+        int head_y = snake.body.head_y;
+        int head_x = snake.body.head_x;
 
-    cache_heuristic[game_turn] = 0;
-}
+        uint64_t mask = 0;
+        int col = 0;
 
-int total_pows;
-
-void EvaluateCandidates(MutableList &own_moves, MutableList &rival_moves, const int first_index, const int rolling_window, const int rw_i)
-{
-    //Avoid Out of bounds (should not happen)
-    int sim_start = game_turn + first_index;
-    int sim_limit = game_turn + rolling_window;
-    if (sim_limit >= TOTAL_STATES) sim_limit = TOTAL_STATES - 1;
-
-
-    work_terminal = MAX_TURNS; //Clear before eval
-    work_state_list[sim_start] = state_list[sim_start];
-    float eval_score = cache_heuristic[sim_start];
-    work_cache_heuristic[sim_start] = eval_score;
-
-    for (int m=sim_start + 1; m<=sim_limit; m++)
-    {
-        //Set ALWAYS move in previous state cache (but simulate in next)
-        for (int s=0; s<SNAKES_PER_PLAYER; s++)
+        for (int x=head_x-3; x<=head_x+3; x++, col++)
         {
-            //Set player snakes
-            int snk_index = s + PLAYER_ID*SNAKES_PER_PLAYER;
-            assert(IsPlayerSnake(snk_index));
+            if (x<X_DISP) continue;
+            if (x>=X_DISP+MAX_WIDTH) break;
+            // Extract 7 bits around head_y
+            uint64_t column_bits = (st.power_bitmask[x] >> (head_y - 3)) & 0x7F;
 
-            if ((work_state_list[m-1].alive_snake_mask&(1U<<snk_index))==0)
-                continue;
-            int first_tick;
-            int item_i = own_moves.GetItemFromMoveTick(s, m-game_turn, first_tick);
-            SetMoveFromMutableItem(work_state_list[m-1], snk_index, item_i, own_moves);
-        }
-        for (int s=0; s<SNAKES_PER_PLAYER; s++)
-        {
-            //Set rival snakes
-            int snk_index = s + (1-PLAYER_ID)*SNAKES_PER_PLAYER;
-            assert(!IsPlayerSnake(snk_index));
-
-            if ((work_state_list[m-1].alive_snake_mask&(1U<<snk_index))==0)
-                continue;
-            int first_tick;
-            int item_i = rival_moves.GetItemFromMoveTick(s, m-game_turn, first_tick);
-            SetMoveFromMutableItem(work_state_list[m-1], snk_index, item_i, rival_moves);
+            // Place into mask with 8-bit spacing
+            mask |= (column_bits << (col * 8));
         }
 
-        work_state_list[m] = work_state_list[m-1];
-        work_state_list[m].SimulateTurn<false>();
-        
-        eval_score += DECAY_LOOKUP[rw_i][m-game_turn] * (total_pows - work_state_list[m].powers_left);
-
-        work_cache_heuristic[m] = eval_score; //Cummulative heuristic
-        
-        //Break if terminal state
-        if (work_state_list[m].powers_left==0)
+        for (int i=0; i<CMUT_POW_RANGE; i++)
         {
-            work_terminal = m; //Track new terminal
-            break;
+            //Add scores by distance
+            uint64_t hits = mask & POW_DIST_MASKS[i];
+            score += __builtin_popcountll(hits) * POW_DIST_H_WEIGHT[i];
         }
     }
-
-    own_moves.heuristic = eval_score;
-    rival_moves.heuristic = -eval_score;
-}
-
-void InitializeMoveList(MutableList &move_list, uint64_t time_limit_mcs)
-{
-    uint32_t iterations = 0;
-    uint64_t start_time = T_DURATION(turn_start, T_NOW);
-
-    MutableList empty_rival = {}; //Zero init, fixed UP move
-
-    EvaluateCandidates(player_list, empty_rival, 0, LIMIT_MOVES, 0);
     
-    total_pows = state_list[game_turn].powers_left;
-    int best_eaten = 0;
+    //Score + close targets (add factor)
+    return score;
+}
 
-    for (int rw_i=0; rw_i<TOTAL_RW_STEPS; rw_i++)
+//State & to track eaten power sources
+void EvaluateMoves(State &eval_state, MutableList &move_list, int first_move, int last_move)
+{
+    move_list.heuristic = 0;
+    int ftick;
+
+    //Init move lookups
+    int current_item[SNAKES_PER_PLAYER];
+    int ticks_left[SNAKES_PER_PLAYER];
+    for (int s=0; s<SNAKES_PER_PLAYER; s++)
     {
-        int rolling_window = (rw_i+1) * ROLLING_WINDOW_STEP;
-        uint64_t step_limit = start_time + (rw_i+1) * (time_limit_mcs-start_time) / TOTAL_RW_STEPS;
+        current_item[s] = move_list.GetItemFromMoveTick(s, first_move, ftick);
+        ticks_left[s] = move_list.get_margin(s, current_item[s]) - first_move + ftick;
+    }
+
+    for (int m=first_move; m<last_move; m++)
+    {
+        for (int s=0; s<SNAKES_PER_PLAYER; s++)
+        {
+            if (ticks_left[s] < 0) //margin 0 is 1 move
+            {
+                current_item[s]++;
+                ticks_left[s] = move_list.get_margin(s, current_item[s]);
+            }
+            SetMoveFromMutableItem(eval_state, s+player_diff, current_item[s], move_list);
+            ticks_left[s]--;
+        }
+
+        eval_state.SimulateTurn();
+        move_list.heuristic += PlayerSingleHeuristic(eval_state) * DECAY_LOOKUP[m]; 
+    }
+}
+
+void OptimizeInitial(const State &init_state, MutableList &move_list, uint64_t time_limit_mcs,
+                    int &iterations, int &less_pw_left)
+{
+    uint64_t start_time = T_DURATION(turn_start, T_NOW);
+    uint64_t window_duration = (time_limit_mcs - start_time) / INIT_R_WDW_STEPS;
+
+    State current_init_st = init_state;
+    float prev_heuristic = 0;
+
+
+    for (int rw_i=0; rw_i<INIT_R_WDW_STEPS; rw_i++)
+    {
+        int start_move = INIT_R_WDW_SIZE * rw_i / 2;
+        int last_move = INIT_R_WDW_SIZE + start_move;
+
+        uint64_t win_time_limit = start_time + window_duration*(rw_i+1);
         uint64_t curr_time = T_DURATION(turn_start, T_NOW);
 
-        uint64_t window_start_time = curr_time;
-        uint64_t window_duration = step_limit - window_start_time;
-
-        //Init heuristics for RW (all moves to avoid terminals)
-        EvaluateCandidates(player_list, empty_rival, 0, LIMIT_MOVES, rw_i);
-        CommitToBest(game_turn, LIMIT_MOVES);
-
-        while (curr_time < step_limit)
+        while (curr_time < win_time_limit)
         {
-            MutableList own_candidate = player_list;
+            MutableList candidate = move_list;
+            uint64_t t_rem = win_time_limit - curr_time;
+            int current_max_mut = MIN_MUTS + (MAX_MUTS - MIN_MUTS) * t_rem / window_duration;
 
-            uint64_t time_remaining = step_limit - curr_time;
-            int current_max_mut = MIN_MUTATIONS + (MAX_MUTATIONS - MIN_MUTATIONS) * time_remaining / window_duration;
+            int mut_amount = randMod(current_max_mut-MIN_MUTS+1) + MIN_MUTS;
+            Mutate(current_init_st, true, candidate, mut_amount, last_move, start_move);
 
-            //Cap mutations to last terminal
-            int cap_rolling_window = min(current_terminal_index-game_turn, rolling_window);
+            State eval_state = current_init_st;
+            EvaluateMoves(eval_state, candidate, start_move, last_move);
+            candidate.heuristic += prev_heuristic;
 
-            int mut_amount = randMod(current_max_mut-MIN_MUTATIONS+1) + MIN_MUTATIONS;
-            int min_index = Mutate(own_candidate, mut_amount, cap_rolling_window);
-    
-            EvaluateCandidates(own_candidate, empty_rival, min_index, rolling_window, rw_i);
+            //Accept
+            if (candidate.heuristic > move_list.heuristic)
+                move_list = candidate;
+            if (eval_state.powers_left < less_pw_left)
+                less_pw_left = eval_state.powers_left;
 
-            int last_state = work_terminal>rolling_window ? rolling_window : work_terminal;
-            if (total_pows - state_list[last_state].powers_left > best_eaten)
-                best_eaten = total_pows - state_list[last_state].powers_left;
-            
-            //Accept mutation
-            if (own_candidate.heuristic >= player_list.heuristic)
-            {
-                player_list = own_candidate;
-                CommitToBest(game_turn + min_index, rolling_window);
-            }
-            
             iterations++;
-            if ((iterations & 127) == 0)
-            {
-                cerr<<"Best eaten: "<<best_eaten<<"/"<<total_pows<<" h="<<player_list.heuristic<<" it="<<iterations<<"       \r";
+            if ((iterations & 63) == 0)
                 curr_time = T_DURATION(turn_start, T_NOW);
+        }
+
+        //Perform moves for next RW
+        SplitListAtMove(move_list, start_move+INIT_R_WDW_SIZE/2);
+        for (int m=start_move; m<start_move+INIT_R_WDW_SIZE/2; m++)
+        {
+            for (int s=0; s<SNAKES_PER_PLAYER; s++)
+            {
+                int ftick;
+                int item_i = move_list.GetItemFromMoveTick(s, m, ftick);
+                SetMoveFromMutableItem(current_init_st, s+player_diff, item_i, move_list);
             }
+            current_init_st.SimulateTurn();
+            prev_heuristic += PlayerSingleHeuristic(current_init_st) * DECAY_LOOKUP[m]; 
         }
     }
-
-    cerr<<"Best eaten: "<<best_eaten<<"/"<<total_pows<<" h="<<player_list.heuristic<<" it="<<iterations<<endl;
 }
 
-void InitializeTurn()
+int main(int argc, char *argv[])
 {
-    rival_list.RemoveLastMove();
-    player_list.RemoveLastMove();
-}
+    bool continuous_optimize = false;
+    int test_limit = 0;
 
-int main()
-{
-    ReadGrid(); //timer start
-    ReadSnakeIds();
-    state_list[game_turn].ReadTurnInputs(false);
+    if (argc>1) continuous_optimize = atoi(argv[1])>0;
+    if (argc>2) test_limit = atoi(argv[2]);
 
-    seed = time(NULL);
+    for (int t=0; t<TEST_CASES; t++)
+        player_moves[t].InitializeRandom();
 
-    InitStateCache(); //Kills snakes, toggle once
-    State initial_st = state_list[game_turn];
-    // - first phase -> find highest value in least turns
-    while (true)
-    {   
-        turn_start = T_NOW;
-        state_list[game_turn] = initial_st;
-        player_list.InitializeRandom();
-        InitializeMoveList(player_list, 1'000'000);
+    time_point<CLOCK_USED> abs_start = T_NOW;
+
+    int tests_run = 0;
+    while ((test_limit==0) || (tests_run<test_limit))
+    {
+        for (int t=0; t<TEST_CASES; t++)
+        {
+            State init_state;
+            ifstream file("example/"+to_string(t)+".txt");
+            ReadGrid(file);
+            ReadSnakeIds(file);
+            init_state.ReadTurnInputs(file, false);
+            file.close();
+            
+            int total_pows = init_state.powers_left;
+            int iterations = 0;
+            int highest_eaten = 0;
+            
+            if (!continuous_optimize)
+                player_moves[t].InitializeRandom();
+            
+            for (int s=0; s<MAX_PLAYER_SNAKES*2; s++)
+            {
+                if (!init_state.IsSnakeAlive(s)) continue;
+                if (IsPlayerSnake(s)) continue;
+                //Add to grid
+                init_state.snakes[s].ToggleMaskFromGrid(grid_columns);
+                //Remove from state
+                init_state.KillSnake(s);
+            }
+
+            OptimizeInitial(init_state, player_moves[t], LOCAL_INIT_TIME_MCS, iterations, highest_eaten);
+
+            total_iterations += iterations;
+            if (player_moves[t].heuristic > highest_heuristic[t])
+                highest_heuristic[t] = player_moves[t].heuristic;
+            if (player_moves[t].heuristic < lowest_heuristic[t] || (lowest_heuristic[t]<=0))
+                lowest_heuristic[t] = player_moves[t].heuristic;
+            average_heuristic[t] = (average_heuristic[t]*tests_run+player_moves[t].heuristic)/(tests_run+1);
+        }
         
+        tests_run++;
+        system("cls");
     }
 }
