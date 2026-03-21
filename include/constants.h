@@ -41,8 +41,8 @@ inline bool invalid_move(uint32_t prev_move, uint32_t move) { return (prev_move 
 inline bool out_of_bounds(int16_t x, int16_t y) { return (x<0 || x>=GRID_SIZE || y<0 || y>=GRID_SIZE); }
 
 constexpr int INIT_R_WDW_SIZE = 10; //Amount of simulated turns each step
-constexpr int INIT_R_WDW_STEPS = 25; //Rolling window steps, with overlap (half)
-constexpr int INIT_LIMIT_MOVES = INIT_R_WDW_SIZE/2 + INIT_R_WDW_SIZE*INIT_R_WDW_STEPS/2; //Maximum simulation moves
+constexpr int INIT_R_WDW_STEPS = 29; //Rolling window steps, with overlap (half)
+constexpr int MAX_LIMIT_MOVES = INIT_R_WDW_SIZE/2 + INIT_R_WDW_SIZE*INIT_R_WDW_STEPS/2; //Maximum simulation moves
 constexpr int TOTAL_STATES = MAX_TURNS + 1; //Includes starting position
 
 constexpr float DECAY_TARGET = 0.001f; // The weight at max move
@@ -107,22 +107,22 @@ uint32_t MOVE_PREF_LOOKUP[32][4] =
     {D_DOWN, D_RIGHT, D_LEFT, D_UP}, {D_DOWN, D_LEFT, D_RIGHT, D_UP},
 };
 
-constexpr array<float, INIT_LIMIT_MOVES> generate_decay_table()
+constexpr array<float, MAX_LIMIT_MOVES> generate_decay_table()
 {
-    array<float, INIT_LIMIT_MOVES> table{};
+    array<float, MAX_LIMIT_MOVES> table{};
     
     const float lnK = logf(DECAY_TARGET); 
 
-    for (int t = 0; t < INIT_LIMIT_MOVES; ++t)
+    for (int t = 0; t < MAX_LIMIT_MOVES; ++t)
     {
         // Formula: exp( (t / horizon) * ln(K) )
         // Result: When t=0, exp(0) = 1.0
         // Result: When t=horizon, exp(lnK) = K
-        table[t] = expf((static_cast<float>(t) / (INIT_LIMIT_MOVES-1)) * lnK);
+        table[t] = expf((static_cast<float>(t) / (MAX_LIMIT_MOVES-1)) * lnK);
     }
     
     return table;
 }
 
 // Guaranteed to be initialized at compile-time/load-time
-constinit const array<float, INIT_LIMIT_MOVES> DECAY_LOOKUP = generate_decay_table();
+constinit const array<float, MAX_LIMIT_MOVES> DECAY_LOOKUP = generate_decay_table();

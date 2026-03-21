@@ -4,10 +4,11 @@
 using namespace std;
 using namespace std::chrono;
 
-constexpr uint64_t FIRST_TURN_MCS = 990'000;
-constexpr uint64_t LIMIT_TURN_MCS = 42'000;
+constexpr uint64_t FIRST_TURN_MCS = 980'000;
+constexpr uint64_t LIMIT_TURN_MCS = 38'000;
 
-constexpr uint64_t INITIALIZE_TIME_MCS = 850'000;
+//Time allocated for final adversarial pass
+constexpr uint64_t ADVERSARIAL_HC_MCS = 8'000;
 
 #define TIME_UNIT microseconds
 #define CLOCK_USED system_clock
