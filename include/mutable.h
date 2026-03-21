@@ -36,36 +36,36 @@ struct MutableList
     static constexpr uint32_t SHIFT_MOVE      = 23;
     static constexpr uint32_t SHIFT_PREF      = 25;
 
-    inline uint32_t get_target_x(int snk, int idx) const     { return items[snk][idx] & MASK_TARGET; }
-    inline uint32_t get_target_y(int snk, int idx) const     { return (items[snk][idx] >> SHIFT_Y) & MASK_TARGET; }
-    inline uint32_t get_move_type(int snk, int idx) const    { return (items[snk][idx] >> SHIFT_MOVE_TYPE) & MASK_MOVE_TYPE; }
-    inline bool     get_power_solid(int snk, int idx) const  { return (items[snk][idx] >> SHIFT_POWER) & MASK_POWER; }
-    inline bool     get_snake_solid(int snk, int idx) const  { return (items[snk][idx] >> SHIFT_SNAKE) & MASK_SNAKE; }
-    inline uint32_t get_margin(int snk, int idx) const       { return (items[snk][idx] >> SHIFT_MARGIN) & MASK_MARGIN; }
-    inline uint32_t get_snake_id(int snk, int idx) const     { return (items[snk][idx] >> SHIFT_SNAKE_ID) & MASK_SNAKE_ID; }
-    inline uint32_t get_move(int snk, int idx) const         { return (items[snk][idx] >> SHIFT_MOVE) & MASK_MOVE; }
-    inline uint32_t get_preference(int snk, int idx) const   { return (items[snk][idx] >> SHIFT_PREF) & MASK_PREF; }
+    inline uint32_t get_target_x(int snk, int idx) const     { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); return items[snk][idx] & MASK_TARGET; }
+    inline uint32_t get_target_y(int snk, int idx) const     { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); return (items[snk][idx] >> SHIFT_Y) & MASK_TARGET; }
+    inline uint32_t get_move_type(int snk, int idx) const    { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); return (items[snk][idx] >> SHIFT_MOVE_TYPE) & MASK_MOVE_TYPE; }
+    inline bool     get_power_solid(int snk, int idx) const  { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); return (items[snk][idx] >> SHIFT_POWER) & MASK_POWER; }
+    inline bool     get_snake_solid(int snk, int idx) const  { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); return (items[snk][idx] >> SHIFT_SNAKE) & MASK_SNAKE; }
+    inline uint32_t get_margin(int snk, int idx) const       { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); return (items[snk][idx] >> SHIFT_MARGIN) & MASK_MARGIN; }
+    inline uint32_t get_snake_id(int snk, int idx) const     { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); return (items[snk][idx] >> SHIFT_SNAKE_ID) & MASK_SNAKE_ID; }
+    inline uint32_t get_move(int snk, int idx) const         { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); return (items[snk][idx] >> SHIFT_MOVE) & MASK_MOVE; }
+    inline uint32_t get_preference(int snk, int idx) const   { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); return (items[snk][idx] >> SHIFT_PREF) & MASK_PREF; }
 
     inline void set_target_x(int snk, int idx, uint32_t v)
-        { items[snk][idx] = (items[snk][idx] & ~(MASK_TARGET)) | (v & MASK_TARGET); }
+        { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); items[snk][idx] = (items[snk][idx] & ~(MASK_TARGET)) | (v & MASK_TARGET); }
     inline void set_target_y(int snk, int idx, uint32_t v)
-        { items[snk][idx] = (items[snk][idx] & ~(MASK_TARGET << SHIFT_Y)) | ((v & MASK_TARGET) << SHIFT_Y); }
+        { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); items[snk][idx] = (items[snk][idx] & ~(MASK_TARGET << SHIFT_Y)) | ((v & MASK_TARGET) << SHIFT_Y); }
     inline void set_move_type(int snk, int idx, uint32_t v)
-        { items[snk][idx] = (items[snk][idx] & ~(MASK_MOVE_TYPE << SHIFT_MOVE_TYPE)) | ((v & MASK_MOVE_TYPE) << SHIFT_MOVE_TYPE); }
+        { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); items[snk][idx] = (items[snk][idx] & ~(MASK_MOVE_TYPE << SHIFT_MOVE_TYPE)) | ((v & MASK_MOVE_TYPE) << SHIFT_MOVE_TYPE); }
     inline void set_power_solid(int snk, int idx, bool v)
-        { items[snk][idx] = (items[snk][idx] & ~(MASK_POWER << SHIFT_POWER)) | ((static_cast<uint32_t>(v) & MASK_POWER) << SHIFT_POWER); }
+        { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); items[snk][idx] = (items[snk][idx] & ~(MASK_POWER << SHIFT_POWER)) | ((static_cast<uint32_t>(v) & MASK_POWER) << SHIFT_POWER); }
     inline void set_snake_solid(int snk, int idx, bool v)
-        { items[snk][idx] = (items[snk][idx] & ~(MASK_SNAKE << SHIFT_SNAKE)) | ((static_cast<uint32_t>(v) & MASK_SNAKE) << SHIFT_SNAKE); }
+        { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); items[snk][idx] = (items[snk][idx] & ~(MASK_SNAKE << SHIFT_SNAKE)) | ((static_cast<uint32_t>(v) & MASK_SNAKE) << SHIFT_SNAKE); }
     inline void set_margin(int snk, int idx, uint32_t v)
-        { items[snk][idx] = (items[snk][idx] & ~(MASK_MARGIN << SHIFT_MARGIN)) | ((v & MASK_MARGIN) << SHIFT_MARGIN); }
+        { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); items[snk][idx] = (items[snk][idx] & ~(MASK_MARGIN << SHIFT_MARGIN)) | ((v & MASK_MARGIN) << SHIFT_MARGIN); }
     inline void set_snake_id(int snk, int idx, uint32_t v)
-        { items[snk][idx] = (items[snk][idx] & ~(MASK_SNAKE_ID << SHIFT_SNAKE_ID)) | ((v & MASK_SNAKE_ID) << SHIFT_SNAKE_ID); }
+        { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); items[snk][idx] = (items[snk][idx] & ~(MASK_SNAKE_ID << SHIFT_SNAKE_ID)) | ((v & MASK_SNAKE_ID) << SHIFT_SNAKE_ID); }
     inline void set_move(int snk, int idx, uint32_t v)
-        { items[snk][idx] = (items[snk][idx] & ~(MASK_MOVE << SHIFT_MOVE)) | ((v & MASK_MOVE) << SHIFT_MOVE); }
+        { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); items[snk][idx] = (items[snk][idx] & ~(MASK_MOVE << SHIFT_MOVE)) | ((v & MASK_MOVE) << SHIFT_MOVE); }
     inline void set_preference(int snk, int idx, uint32_t v)
-        { items[snk][idx] = (items[snk][idx] & ~(MASK_PREF << SHIFT_PREF)) | ((v & MASK_PREF) << SHIFT_PREF); }
+        { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); items[snk][idx] = (items[snk][idx] & ~(MASK_PREF << SHIFT_PREF)) | ((v & MASK_PREF) << SHIFT_PREF); }
     
-    inline void set_random(int snk, int idx) { items[snk][idx] = (xorshift32()&0xffffffff); }
+    inline void set_random(int snk, int idx) { assert(snk<MAX_PLAYER_SNAKES && snk>=0); assert(idx>=0 && idx<MAX_MLIST_ITEMS); items[snk][idx] = (xorshift32()&0xffffffff); }
 
     void RemoveLastMove();
     void InitializeRandom();
@@ -393,7 +393,8 @@ void SplitListAtMove(MutableList &move_list, int m)
 
         //Split item
         if(first_tick==m) continue;
-        
+        assert(item<MAX_MLIST_ITEMS);
+
         //Displace items
         for (int k = MAX_MLIST_ITEMS - 1; k > item; k--)
             move_list.items[s][k] = move_list.items[s][k-1];
@@ -531,7 +532,21 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
         if (invalid_move(snake.body.get_last_move(), next_move))
             continue;
         if (PositionSolid(state, curr_x+DX[next_move], curr_y+DY[next_move], false, snk_solid))
+        {
+            //Check if tail
+            if (snk_solid && (best_move<0))
+            {
+                for (int s=0; s<MAX_PLAYER_SNAKES*2; s++)
+                {
+                    if (!state.IsSnakeAlive(s)) continue;
+                    int16_t tx = state.snakes[s].body.tail_x;
+                    int16_t ty = state.snakes[s].body.tail_y;
+                    if ((tx==curr_x+DX[next_move]) && (ty==curr_y+DY[next_move]))
+                        best_move = next_move;
+                }
+            }
             continue;
+        }
         
         //Check if goes closer
         if (abs(target_y - curr_y) > abs(target_y - curr_y - DY[next_move]))

@@ -162,7 +162,7 @@ struct alignas(32) State
 
     void UpdateScore(int snake_id, int16_t score_diff);
 
-    template<bool single_play>
+    template<bool mirror>
     void SimulateTurn(TurnInfo &info);
     template<typename ST>
     void ReadTurnInputs(ST &stream, bool set_time=true);
@@ -218,7 +218,7 @@ void State::UpdateScore(int snake_id, int16_t score_diff)
 
 #pragma region simulate state
 
-template<bool single_play> //In single play, use always player 0
+template<bool mirror> //In single play, use always player 0
 void State::SimulateTurn(TurnInfo &info)
 {
     turn++;
@@ -280,7 +280,7 @@ void State::SimulateTurn(TurnInfo &info)
         if (check_bit(power_bitmask[x],y))
         {
             powers_left--;
-            if (single_play) //Remove mirror power source
+            if (mirror) //Remove mirror power source
             {
                 int16_t mx = (WIDTH - 1 - (x-X_DISP)) + X_DISP;
                 if (check_bit(power_bitmask[mx],y)) //Could be in dispute (pick by 2 snakes)

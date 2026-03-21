@@ -42,7 +42,10 @@ inline bool out_of_bounds(int16_t x, int16_t y) { return (x<0 || x>=GRID_SIZE ||
 
 constexpr int INIT_R_WDW_SIZE = 10; //Amount of simulated turns each step
 constexpr int INIT_R_WDW_STEPS = 15; //Rolling window steps, with overlap (half)
-constexpr int MAX_LIMIT_MOVES = INIT_R_WDW_SIZE/2 + INIT_R_WDW_SIZE*INIT_R_WDW_STEPS/2; //Maximum simulation moves
+constexpr int INIT_LIMIT_MOVES = INIT_R_WDW_SIZE/2 + INIT_R_WDW_SIZE*INIT_R_WDW_STEPS/2; //Maximum simulation moves
+constexpr int ADV_R_WDW_SIZE = 10; //Amount of simulated turns each step
+constexpr int ADV_R_WDW_STEPS = 15; //Rolling window steps, with overlap (half)
+constexpr int ADV_LIMIT_MOVES = ADV_R_WDW_SIZE/2 + ADV_R_WDW_SIZE*ADV_R_WDW_STEPS/2; //Maximum simulation moves
 constexpr int TOTAL_STATES = MAX_TURNS + 1; //Includes starting position
 
 constexpr float DECAY_TARGET = 0.001f; // The weight at max move
@@ -58,16 +61,17 @@ constexpr uint64_t MAX_MUTS = 20;
 
 constexpr int MUTATE_FIRST_PROB = 5; //Force mutate first index (all snakes)
 
-constexpr int W_MUTATE_TGT_PW   = 40; // Target close power source
-constexpr int W_MUTATE_TAIL     = 25; // Target other own snake tail
-constexpr int W_MUTATE_DRIFT    =  8; // Shift target
+constexpr int W_MUTATE_TGT_PW   = 20; // Target close power source
+constexpr int W_MUTATE_TAIL     = 15; // Target other own snake tail
+constexpr int W_MUTATE_DRIFT    = 12; // Shift target
+constexpr int W_MUTATE_DELETE   = 10; // Delete move
 constexpr int W_MUTATE_MARGIN   =  8; // Shift move margin
-constexpr int W_MUTATE_INTERP   =  5; // Insert interpolated move
-constexpr int W_MUTATE_SN_SOLID =  4; // Flip snake-as-solid bit
-constexpr int W_MUTATE_RANDOM   =  2; // Set random move
-constexpr int W_MUTATE_PREF     =  2; // Change move preference
-constexpr int W_MUTATE_PW_SOLID =  2; // Flip power-as-solid bit
-constexpr int W_MUTATE_DELETE   =  2; // Delete move
+constexpr int W_MUTATE_RANDOM   =  8; // Set random move
+constexpr int W_MUTATE_INTERP   =  8; // Insert interpolated move
+constexpr int W_MUTATE_SN_SOLID =  7; // Flip snake-as-solid bit
+constexpr int W_MUTATE_PREF     =  5; // Change move preference
+constexpr int W_MUTATE_PW_SOLID =  5; // Flip power-as-solid bit
+
 constexpr int W_MUTATE_INSERT   =  2; // Insert random move
 
 constexpr int CMUT_MAXDRIFT = 2; //Maximum target drift in either direction
@@ -109,22 +113,24 @@ uint32_t MOVE_PREF_LOOKUP[32][4] =
     {D_DOWN, D_RIGHT, D_LEFT, D_UP}, {D_DOWN, D_LEFT, D_RIGHT, D_UP},
 };
 
-constexpr array<float, MAX_LIMIT_MOVES> generate_decay_table()
+template<int _LIMIT>
+constexpr array<float, _LIMIT> generate_decay_table()
 {
-    array<float, MAX_LIMIT_MOVES> table{};
+    array<float, _LIMIT> table{};
     
     const float lnK = logf(DECAY_TARGET); 
 
-    for (int t = 0; t < MAX_LIMIT_MOVES; ++t)
+    for (int t = 0; t < _LIMIT; ++t)
     {
         // Formula: exp( (t / horizon) * ln(K) )
         // Result: When t=0, exp(0) = 1.0
         // Result: When t=horizon, exp(lnK) = K
-        table[t] = expf((static_cast<float>(t) / (MAX_LIMIT_MOVES-1)) * lnK);
+        table[t] = expf((static_cast<float>(t) / (_LIMIT-1)) * lnK);
     }
     
     return table;
 }
 
 // Guaranteed to be initialized at compile-time/load-time
-constinit const array<float, MAX_LIMIT_MOVES> DECAY_LOOKUP = generate_decay_table();
+constinit const array<float, INIT_LIMIT_MOVES> INI_DECAY_LOOKUP = generate_decay_table<INIT_LIMIT_MOVES>();
+constinit const array<float,  ADV_LIMIT_MOVES> ADV_DECAY_LOOKUP = generate_decay_table<ADV_LIMIT_MOVES>();
