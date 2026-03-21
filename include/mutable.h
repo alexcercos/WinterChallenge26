@@ -263,6 +263,40 @@ void MutableList::MutateTargetPower(int snk, int idx, bool is_player, const Stat
         set_target_y(snk, idx, pick_y);
         return;
     }
+
+    if (state.snakes[real_snake_id].body.size < 5)
+        return;
+
+    //Pick further targets
+    for (int xdiff = 1; xdiff<GRID_SIZE; xdiff++)
+    {
+        if (prev_x + xdiff < GRID_SIZE)
+        {
+            int pick_x = prev_x + xdiff;
+            if (state.power_bitmask[pick_x]==0) 
+                continue;
+            
+            //Pick random bit
+            int pow_count = __builtin_popcountll(state.power_bitmask[pick_x]);
+            int pick_y = select_kth_bit(state.power_bitmask[pick_x], randMod(pow_count));
+            set_target_x(snk, idx, pick_x);
+            set_target_y(snk, idx, pick_y);
+            return;
+        }
+        if (prev_x - xdiff >= 0)
+        {
+            int pick_x = prev_x - xdiff;
+            if (state.power_bitmask[pick_x]==0) 
+                continue;
+            
+            //Pick random bit
+            int pow_count = __builtin_popcountll(state.power_bitmask[pick_x]);
+            int pick_y = select_kth_bit(state.power_bitmask[pick_x], randMod(pow_count));
+            set_target_x(snk, idx, pick_x);
+            set_target_y(snk, idx, pick_y);
+            return;
+        }
+    }
 }
 
 void MutableList::MutateTargetSnakeTail(int snk, int idx, bool is_player, const State &state)

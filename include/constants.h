@@ -62,16 +62,16 @@ constexpr uint64_t MAX_MUTS = 20;
 
 constexpr int MUTATE_FIRST_PROB = 5; //Force mutate first index (all snakes)
 
-constexpr int W_MUTATE_TGT_PW   = 20; // Target close power source
+constexpr int W_MUTATE_TGT_PW   = 30; // Target close power source
 constexpr int W_MUTATE_TAIL     = 15; // Target other own snake tail
 constexpr int W_MUTATE_DRIFT    = 12; // Shift target
 constexpr int W_MUTATE_DELETE   = 10; // Delete move
-constexpr int W_MUTATE_MARGIN   =  8; // Shift move margin
-constexpr int W_MUTATE_RANDOM   =  8; // Set random move
-constexpr int W_MUTATE_INTERP   =  8; // Insert interpolated move
-constexpr int W_MUTATE_SN_SOLID =  7; // Flip snake-as-solid bit
-constexpr int W_MUTATE_PREF     =  5; // Change move preference
-constexpr int W_MUTATE_PW_SOLID =  5; // Flip power-as-solid bit
+constexpr int W_MUTATE_MARGIN   =  6; // Shift move margin
+constexpr int W_MUTATE_RANDOM   =  6; // Set random move
+constexpr int W_MUTATE_INTERP   =  6; // Insert interpolated move
+constexpr int W_MUTATE_SN_SOLID =  5; // Flip snake-as-solid bit
+constexpr int W_MUTATE_PREF     =  4; // Change move preference
+constexpr int W_MUTATE_PW_SOLID =  4; // Flip power-as-solid bit
 
 constexpr int W_MUTATE_INSERT   =  2; // Insert random move
 
