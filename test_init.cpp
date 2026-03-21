@@ -15,7 +15,7 @@ using namespace std::chrono;
 #include "include/mutable.h"
 #include "include/heuristic.h"
 
-constexpr uint64_t LOCAL_INIT_TIME_MCS = 50'000; //Is slower in local
+uint64_t LOCAL_INIT_TIME_MCS = 50'000; //Is slower in local
 constexpr int TEST_CASES = 10;
 
 int total_pows[TEST_CASES];
@@ -44,12 +44,11 @@ void OptimizeInitial(const State &init_state, MutableList &move_list, uint64_t t
 
         uint64_t win_time_limit = start_time + window_duration*(rw_i+1);
         uint64_t curr_time = T_DURATION(turn_start, T_NOW);
+        int current_max_mut = MAX_MUTS;
 
         while (curr_time < win_time_limit)
         {
             MutableList candidate = move_list;
-            uint64_t t_rem = win_time_limit - curr_time;
-            int current_max_mut = MIN_MUTS + (MAX_MUTS - MIN_MUTS) * t_rem / window_duration;
 
             int mut_amount = randMod(current_max_mut-MIN_MUTS+1) + MIN_MUTS;
             Mutate(current_init_st, true, candidate, mut_amount, last_move, start_move);
@@ -65,8 +64,12 @@ void OptimizeInitial(const State &init_state, MutableList &move_list, uint64_t t
                 less_pw_left = eval_state.powers_left;
 
             iterations++;
-            if ((iterations & 63) == 0)
+            if ((iterations & 63) == 0) //Check each several
+            {
                 curr_time = T_DURATION(turn_start, T_NOW);
+                uint64_t t_rem = win_time_limit - curr_time;
+                current_max_mut = MIN_MUTS + (MAX_MUTS - MIN_MUTS) * t_rem / window_duration;
+            }
         }
 
         //Perform moves for next RW
@@ -91,8 +94,9 @@ int main(int argc, char *argv[])
     bool continuous_optimize = false;
     int test_limit = 0;
 
-    if (argc>1) continuous_optimize = atoi(argv[1])>0;
-    if (argc>2) test_limit = atoi(argv[2]);
+    if (argc>1) LOCAL_INIT_TIME_MCS = atoi(argv[1])*1000;
+    if (argc>2) continuous_optimize = atoi(argv[2])>0;
+    if (argc>3) test_limit = atoi(argv[3]);
 
     for (int t=0; t<TEST_CASES; t++)
         player_moves[t].InitializeRandom();

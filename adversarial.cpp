@@ -102,8 +102,9 @@ void OptimizeSinglePlayer(const State &i_state, MutableList &move_list,
                 int item_i = move_list.GetItemFromMoveTick(s, m, ftick);
                 SetMoveFromMutableItem(current_init_st, s+player_diff, item_i, move_list);
             }
-            current_init_st.SimulateTurn();
-            prev_heuristic += PlayerSingleHeuristic(current_init_st) * DECAY_LOOKUP[m]; 
+            TurnInfo info = {};
+            current_init_st.SimulateTurn<true>(info);
+            prev_heuristic += PlayerSingleHeuristic(current_init_st, info) * DECAY_LOOKUP[m]; 
         
             if (current_init_st.powers_left==0 || current_init_st.turn>=MAX_TURNS)
             {
@@ -196,3 +197,4 @@ int main()
     }
 }
 
+//TODO Two passes: find optimal route, then bias towards symmetrical (controled by rival)?
