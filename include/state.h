@@ -500,7 +500,7 @@ void State::ReadTurnInputs(ST &stream, bool set_time /*=true*/)
         int x, y;
         stream >> x >> y; stream.ignore();
         power_bitmask[X_DISP + x] |= (1ULL << (y + Y_DISP));
-        powers_list.push_back(X_DISP + x, y + Y_DISP);
+        powers_list.push_back({X_DISP + x, y + Y_DISP});
     }
     int snakebot_count;
     stream >> snakebot_count; stream.ignore();

@@ -45,7 +45,7 @@ float TargetHeuristic(const State &st, bool is_player, int16_t tx, int16_t ty)
         int head_y = snake.body.head_y;
         int head_x = snake.body.head_x;
 
-        score -= (abs(tx-head_x) + abs(ty-head_y));
+        score += sqrtf(pow(abs(tx-head_x),2) + pow(abs(ty-head_y),2));
     }
 
     return score;
@@ -174,7 +174,7 @@ int EvaluateMovesTarget(State &eval_state, MutableList &move_list,
         
         if (!check_bit(eval_state.power_bitmask[tx],ty))
         {
-            move_list.heuristic += 100.0f * INI_DECAY_LOOKUP[m]; 
+            move_list.heuristic -= 100.0f * INI_DECAY_LOOKUP[m]; 
             return m + 1; //Return moves to reach
         }
     }

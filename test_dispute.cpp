@@ -37,7 +37,7 @@ int ComputeSingleDispute(const State &init_state, bool is_player, uint64_t alloc
     int16_t dff = is_player ? player_diff : rival_diff;
 
     uint64_t start_time = T_DURATION(turn_start, T_NOW);
-    uint64_t window_duration = (alloc_time - start_time) / INIT_R_WDW_STEPS;
+    uint64_t window_duration = alloc_time / INIT_R_WDW_STEPS;
 
     State current_init_st = init_state;
     float prev_heuristic = 0;
@@ -63,7 +63,7 @@ int ComputeSingleDispute(const State &init_state, bool is_player, uint64_t alloc
             candidate.heuristic += prev_heuristic;
 
             //Accept
-            if (candidate.heuristic > move_list.heuristic)
+            if (candidate.heuristic < move_list.heuristic)
                 move_list = candidate;
             if (turns < min_turns)
                 min_turns = turns;
@@ -106,7 +106,7 @@ vector<int> ComputeDisputes(const State &init_state, bool is_player, uint64_t ti
 
     for (auto [x,y] : powers_list)
     {
-        results.push_back(ComputeSingleDispute(init_state, true, allocated_time, iterations, x, y));
+        results.push_back(ComputeSingleDispute(init_state, is_player, allocated_time, iterations, x, y));
     }
     return results;
 }
@@ -158,8 +158,7 @@ int main(int argc, char *argv[])
         vector<int> pl_res = ComputeDisputes(eval_state, true, LOCAL_INIT_TIME_MCS, iterations);
         eval_state = init_state;
         RemoveOpponentSnakes(eval_state, false);
-        vector<int> rv_res = ComputeDisputes(eval_state, true, LOCAL_INIT_TIME_MCS, iterations);
-
+        vector<int> rv_res = ComputeDisputes(eval_state, false, LOCAL_INIT_TIME_MCS, iterations);
         total_iterations += iterations;
         
         for (size_t i = 0; i < powers_list.size(); i++)
