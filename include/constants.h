@@ -49,7 +49,7 @@ constexpr int ADV_LIMIT_MOVES = ADV_R_WDW_SIZE/2 + ADV_R_WDW_SIZE*ADV_R_WDW_STEP
 constexpr int TOTAL_STATES = MAX_TURNS + 1; //Includes starting position
 
 constexpr float DECAY_TARGET = 0.001f; // The weight at max move
-constexpr float TERMINAL_FACTOR = 2.0f; // Weight of last terminal score * turns left (added to score)
+constexpr float TERMINAL_SCORE = 30;
 constexpr float LOSSES_SCORE = 1.0f; // Weight of piece loss
 constexpr float KILLS_SCORE = 3.0f; // Weight of snake killed
 constexpr float SNAKE_LENGTH_FACTOR = 0.04f; // Reduction factor of length^2 of snakes
@@ -57,7 +57,7 @@ constexpr float SNAKE_LENGTH_FACTOR = 0.04f; // Reduction factor of length^2 of 
 
 //Mutation
 constexpr uint64_t MIN_MUTS = 1;
-constexpr uint64_t MAX_MUTS = 20;
+constexpr uint64_t MAX_MUTS = 10;
 
 constexpr int MUTATE_FIRST_PROB = 5; //Force mutate first index (all snakes)
 

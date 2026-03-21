@@ -80,9 +80,9 @@ float PlayerSingleHeuristic(const State &st, const TurnInfo &info, bool is_playe
         score += SNAKE_LENGTH_FACTOR * snake.body.size * snake.body.size;
     }
 
-    if (st.IsTerminal()) //Should make it end faster
+    if (st.powers_left==0) //Finished
     {
-        score *= (MAX_TURNS+1-st.turn) * TERMINAL_FACTOR;
+        return score + TERMINAL_SCORE;
     }
     
     //Score + close targets (add factor)
@@ -131,10 +131,7 @@ float AdversarialHeuristic(const State &st, const TurnInfo &info, const bool is_
         score -= SNAKE_LENGTH_FACTOR * snake.body.size * snake.body.size;
     }
 
-    if (st.IsTerminal()) //Should make it end faster
-    {
-        score *= (MAX_TURNS+1-st.turn) * TERMINAL_FACTOR;
-    }
+    //TODO terminal bonus?
     
     //Score + close targets (add factor)
     return score;
@@ -214,7 +211,8 @@ void EvaluateMovesSingle(State &eval_state, MutableList &move_list, bool is_play
         eval_state.SimulateTurn<mirror>(info);
         move_list.heuristic += PlayerSingleHeuristic(eval_state, info, is_player) * INI_DECAY_LOOKUP[m]; 
         
-        if (eval_state.IsTerminal()) return;
+        if (eval_state.powers_left==0 || eval_state.turn>=MAX_TURNS)
+            return; //Don't check terminal, considers rival snakes
     }
 }
 
