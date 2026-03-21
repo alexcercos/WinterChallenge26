@@ -41,12 +41,14 @@ inline bool invalid_move(uint32_t prev_move, uint32_t move) { return (prev_move 
 inline bool out_of_bounds(int16_t x, int16_t y) { return (x<0 || x>=GRID_SIZE || y<0 || y>=GRID_SIZE); }
 
 constexpr int INIT_R_WDW_SIZE = 10; //Amount of simulated turns each step
-constexpr int INIT_R_WDW_STEPS = 29; //Rolling window steps, with overlap (half)
+constexpr int INIT_R_WDW_STEPS = 15; //Rolling window steps, with overlap (half)
 constexpr int MAX_LIMIT_MOVES = INIT_R_WDW_SIZE/2 + INIT_R_WDW_SIZE*INIT_R_WDW_STEPS/2; //Maximum simulation moves
 constexpr int TOTAL_STATES = MAX_TURNS + 1; //Includes starting position
 
 constexpr float DECAY_TARGET = 0.001f; // The weight at max move
 constexpr float TERMINAL_SCORE = 20; // Weight of terminal score (added to score)
+constexpr float LOSSES_SCORE = 1.5; // Weight of piece loss
+constexpr float KILLS_SCORE = 6.0; // Weight of snake killed
 
 
 //Mutation

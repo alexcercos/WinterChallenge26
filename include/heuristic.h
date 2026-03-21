@@ -5,9 +5,10 @@ using namespace std;
 
 #include "state.h"
 
-float PlayerSingleHeuristic(State &st) //This only for player
+float PlayerSingleHeuristic(State &st, TurnInfo &info) //This only for player
 {
-    float score = st.score;
+    //Turn score
+    float score = info.player_eats - info.player_losses * LOSSES_SCORE - info.player_kills * KILLS_SCORE;
 
     for (int s=0; s<SNAKES_PER_PLAYER; s++)
     {
@@ -40,7 +41,7 @@ float PlayerSingleHeuristic(State &st) //This only for player
         }
     }
 
-    if (st.IsTerminal())
+    if (st.IsTerminal()) //Should make it end faster
     {
         if (st.score > st.rival_score) score += TERMINAL_SCORE;
         if (st.score < st.rival_score) score -= TERMINAL_SCORE;
@@ -77,8 +78,8 @@ void EvaluateMovesSingle(State &eval_state, MutableList &move_list, int first_mo
             SetMoveFromMutableItem(eval_state, s+player_diff, current_item[s], move_list);
             ticks_left[s]--;
         }
-
-        eval_state.SimulateTurn();
-        move_list.heuristic += PlayerSingleHeuristic(eval_state) * DECAY_LOOKUP[m]; 
+        TurnInfo info = {};
+        eval_state.SimulateTurn<true>(info);
+        move_list.heuristic += PlayerSingleHeuristic(eval_state, info) * DECAY_LOOKUP[m]; 
     }
 }

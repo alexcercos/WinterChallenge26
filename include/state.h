@@ -131,6 +131,13 @@ void Snake::ToggleMaskFromGrid(uint64_t (&cols)[GRID_SIZE])
 #pragma endregion
 #pragma region State
 
+struct TurnInfo //For heuristics
+{
+    int16_t player_eats, rival_eats;
+    int16_t player_losses, rival_losses;
+    int16_t player_kills, rival_kills;
+};
+
 struct alignas(32) State
 {
     Snake snakes[MAX_PLAYER_SNAKES*2];
@@ -151,11 +158,12 @@ struct alignas(32) State
     inline bool IsSnakeAlive(int s) const { return check_bit(alive_snake_mask, s); }
 
     inline void KillSnake(int s);
-    inline void CollideSnake(int s);
+    inline void CollideSnake(int s, TurnInfo &info);
 
     void UpdateScore(int snake_id, int16_t score_diff);
 
-    void SimulateTurn();
+    template<bool single_play>
+    void SimulateTurn(TurnInfo &info);
     template<typename ST>
     void ReadTurnInputs(ST &stream, bool set_time=true);
 
@@ -176,14 +184,22 @@ void State::KillSnake(int s)
     snakes[s].ClearSnake();
 }
 
-void State::CollideSnake(int s)
+void State::CollideSnake(int s, TurnInfo &info)
 {
     assert(IsSnakeAlive(s));
 
     if (snakes[s].IsKilled())
+    {
+        if (IsPlayerSnake(s)) info.player_kills++;
+        else info.rival_kills++;
         KillSnake(s);
+    }
     else
+    {
+        if (IsPlayerSnake(s)) info.player_losses++;
+        else info.rival_losses++;
         UpdateScore(s, -1);
+    }
 }
 
 void State::UpdateScore(int snake_id, int16_t score_diff)
@@ -201,11 +217,14 @@ void State::UpdateScore(int snake_id, int16_t score_diff)
 }
 
 #pragma region simulate state
-void State::SimulateTurn()
+
+template<bool single_play> //In single play, use always player 0
+void State::SimulateTurn(TurnInfo &info)
 {
     turn++;
 
     memset(cache_snakemask, 0, sizeof(cache_snakemask));
+    info = {};
 
     // ---------Do moves---------
 
@@ -222,7 +241,11 @@ void State::SimulateTurn()
         next_heads[s] = make_pair(x, y);
 
         if (out_of_bounds(x,y))
+        {
             KillSnake(s);
+            if (IsPlayerSnake(s)) info.player_kills++;
+            else info.rival_kills++;
+        }
     }
 
     // ---------Do eats---------
@@ -240,7 +263,8 @@ void State::SimulateTurn()
 
             //Insert new item
             eaten[s] = make_pair(x,y); 
-
+            if (IsPlayerSnake(s)) info.player_eats++;
+            else info.rival_eats++;
         }
         else //Remove tail
         {
@@ -254,7 +278,16 @@ void State::SimulateTurn()
     {
         auto [x,y] = eaten[e];
         if (check_bit(power_bitmask[x],y))
+        {
             powers_left--;
+            if (single_play) //Remove mirror power source
+            {
+                int16_t mx = (WIDTH - 1 - (x-X_DISP)) + X_DISP;
+                if (check_bit(power_bitmask[mx],y)) //Could be in dispute (pick by 2 snakes)
+                    powers_left--;
+                clear_bit(power_bitmask[mx], y);
+            }
+        }
         clear_bit(power_bitmask[x], y);
     }
 
@@ -279,7 +312,7 @@ void State::SimulateTurn()
         {
             //Remove head (check if >=3 after tail removed)
             set_bit(collided_snakes, s);
-            CollideSnake(s);
+            CollideSnake(s, info);
         }
         else
         {
@@ -299,12 +332,12 @@ void State::SimulateTurn()
                 if (!check_bit(collided_snakes, i))
                 {
                     snakes[i].RemoveHead();
-                    CollideSnake(i);
+                    CollideSnake(i, info);
                 }
                 if (!check_bit(collided_snakes, j))
                 {
                     snakes[j].RemoveHead();
-                    CollideSnake(j);
+                    CollideSnake(j, info);
                 }
                 set_bit(collided_snakes, i);
                 set_bit(collided_snakes, j);
@@ -336,6 +369,8 @@ void State::SimulateTurn()
             {
                 //Excedes bounds, kill
                 KillSnake(s_i);
+                if (IsPlayerSnake(s_i)) info.player_kills++;
+                else info.rival_kills++;
                 clear_bit(remaining_snakes, s_i);
                 continue;
             }

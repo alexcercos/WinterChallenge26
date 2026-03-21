@@ -15,7 +15,7 @@ using namespace std::chrono;
 #include "include/mutable.h"
 #include "include/heuristic.h"
 
-constexpr uint64_t LOCAL_INIT_TIME_MCS = 950'000; //Is slower in local
+constexpr uint64_t LOCAL_INIT_TIME_MCS = 50'000; //Is slower in local
 constexpr int TEST_CASES = 10;
 
 int total_pows[TEST_CASES];
@@ -79,8 +79,9 @@ void OptimizeInitial(const State &init_state, MutableList &move_list, uint64_t t
                 int item_i = move_list.GetItemFromMoveTick(s, m, ftick);
                 SetMoveFromMutableItem(current_init_st, s+player_diff, item_i, move_list);
             }
-            current_init_st.SimulateTurn();
-            prev_heuristic += PlayerSingleHeuristic(current_init_st) * DECAY_LOOKUP[m]; 
+            TurnInfo info = {};
+            current_init_st.SimulateTurn<true>(info);
+            prev_heuristic += PlayerSingleHeuristic(current_init_st, info) * DECAY_LOOKUP[m]; 
         }
     }
 }
@@ -97,6 +98,7 @@ int main(int argc, char *argv[])
         player_moves[t].InitializeRandom();
 
     time_point<CLOCK_USED> abs_start = T_NOW;
+    time_point<CLOCK_USED> last_print = T_NOW;
 
     int tests_run = 0;
     while ((test_limit==0) || (tests_run<test_limit))
@@ -138,41 +140,47 @@ int main(int argc, char *argv[])
             if ((player_moves[t].heuristic < lowest_heuristic[t]) || (lowest_heuristic[t]<=0))
                 lowest_heuristic[t] = player_moves[t].heuristic;
             average_heuristic[t] = (average_heuristic[t]*tests_run+player_moves[t].heuristic)/(tests_run+1);
-            cerr << fixed << setprecision(3)<<"Completed "<<t<<": "<<player_moves[t].heuristic
-                <<" "<<(total_pows[t]-less_remaining)<<"/"<<total_pows[t]<<" -> "<<iterations<<" it."<<endl;
+            // cerr << fixed << setprecision(3)<<"Completed "<<t<<": "<<player_moves[t].heuristic
+            //     <<" "<<(total_pows[t]-less_remaining)<<"/"<<total_pows[t]<<" -> "<<iterations<<" it."<<endl;
         }
         
         tests_run++;
 
         //Print stats
-        system("cls");
-        cerr << fixed << setprecision(3);
-
-        // Header
-        cerr << setw(6)  << "Test"
-            << setw(12) << "Most"
-            << setw(12) << "Highest"
-            << setw(12) << "Average"
-            << setw(12) << "Lowest"
-            << endl;
-        cerr << string(54, '-') << endl;
-        for (int i = 0; i < TEST_CASES; i++)
+        if (T_DURATION(last_print, T_NOW) > 1'000'000)
         {
-            ostringstream oss;
-            oss << most_found[i] << "/" << total_pows[i];
-
-            cerr << setw(6)  << i
-                << setw(12) << oss.str()
-                << setw(12) << highest_heuristic[i]
-                << setw(12) << average_heuristic[i]
-                << setw(12) << lowest_heuristic[i]
+            last_print = T_NOW;
+            system("cls");
+            cerr << fixed << setprecision(3);
+    
+            // Header
+            cerr << setw(6)  << "Test"
+                << setw(12) << "Least"
+                << setw(12) << "Highest"
+                << setw(12) << "Average"
+                << setw(12) << "Lowest"
                 << endl;
+            cerr << string(54, '-') << endl;
+            for (int i = 0; i < TEST_CASES; i++)
+            {
+                ostringstream oss;
+                oss << most_found[i] << "/" << total_pows[i];
+    
+                cerr << setw(6)  << i
+                    << setw(12) << oss.str()
+                    << setw(12) << highest_heuristic[i]
+                    << setw(12) << average_heuristic[i]
+                    << setw(12) << lowest_heuristic[i]
+                    << endl;
+            }
+            if (T_DURATION(abs_start, T_NOW)/1'000'000>0)
+                cerr<<"Iterations per second: "<<total_iterations/(T_DURATION(abs_start, T_NOW)/1'000'000)<<" ("<<tests_run<<" tests)"<<endl<<endl;
+            //Print stats (add aggregate optim % later)
         }
-        if (T_DURATION(abs_start, T_NOW)/1'000'000>0)
-            cerr<<"Iterations per second: "<<total_iterations/(T_DURATION(abs_start, T_NOW)/1'000'000)<<" ("<<tests_run<<" tests)"<<endl<<endl;
-        //Print stats (add aggregate optim % later)
     }
 }
+
+//TODO symmetrical deletions
 
 //TODO set ndebug if no fails
 //TODO profile code (gprof)
