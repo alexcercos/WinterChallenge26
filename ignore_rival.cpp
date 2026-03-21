@@ -15,6 +15,14 @@ using namespace std::chrono;
 #include "include/mutable.h"
 #include "include/heuristic.h"
 
+void ToggleRivalSnakes(uint64_t (&snk_mask)[GRID_SIZE])
+{
+    for (int i=0; i<GRID_SIZE; i++)
+    {
+        grid_columns[i] ^= snk_mask[i];
+    }
+}
+
 void RemoveRivalSnakes(State &state, uint64_t (&snk_mask)[GRID_SIZE])
 {
     memset(snk_mask, 0, sizeof(snk_mask));
@@ -37,14 +45,6 @@ void RemoveRivalSnakes(State &state, uint64_t (&snk_mask)[GRID_SIZE])
     ToggleRivalSnakes(snk_mask);
 }
 
-void ToggleRivalSnakes(uint64_t (&snk_mask)[GRID_SIZE])
-{
-    for (int i=0; i<GRID_SIZE; i++)
-    {
-        grid_columns[i] ^= snk_mask[i];
-    }
-}
-
 void OptimizeSinglePlayer(const State &i_state, MutableList &move_list, 
     uint64_t time_limit, uint32_t &iterations)
 {
@@ -53,6 +53,9 @@ void OptimizeSinglePlayer(const State &i_state, MutableList &move_list,
 
     State current_init_st = i_state;
     float prev_heuristic = 0;
+
+    State eval_state = current_init_st; //Remove heuristic
+    EvaluateMovesSingle(eval_state, move_list, 0, INIT_R_WDW_SIZE);
 
     for (int rw_i=0; rw_i<INIT_R_WDW_STEPS; rw_i++)
     {
@@ -69,7 +72,7 @@ void OptimizeSinglePlayer(const State &i_state, MutableList &move_list,
             int mut_amount = randMod(current_max_mut-MIN_MUTS+1) + MIN_MUTS;
             Mutate(current_init_st, true, candidate, mut_amount, last_move, start_move);
 
-            State eval_state = current_init_st;
+            eval_state = current_init_st;
             EvaluateMovesSingle(eval_state, candidate, start_move, last_move);
             candidate.heuristic += prev_heuristic;
 
@@ -93,6 +96,8 @@ void OptimizeSinglePlayer(const State &i_state, MutableList &move_list,
         {
             for (int s=0; s<SNAKES_PER_PLAYER; s++)
             {
+                if (!current_init_st.IsSnakeAlive(s+player_diff))
+                    continue;
                 int ftick;
                 int item_i = move_list.GetItemFromMoveTick(s, m, ftick);
                 SetMoveFromMutableItem(current_init_st, s+player_diff, item_i, move_list);
@@ -100,8 +105,11 @@ void OptimizeSinglePlayer(const State &i_state, MutableList &move_list,
             current_init_st.SimulateTurn();
             prev_heuristic += PlayerSingleHeuristic(current_init_st) * DECAY_LOOKUP[m]; 
         
-            if (current_init_st.IsTerminal())
-                return; //Cannot improve
+            if (current_init_st.powers_left==0 || current_init_st.turn>=MAX_TURNS)
+            {
+                cerr<<"Pows left: "<<current_init_st.powers_left<<"/"<<i_state.powers_left<<endl;
+                return; //Don't check terminal, considers rival snakes
+            }
         }
     }
 }
@@ -110,6 +118,8 @@ void ExecuteActions(State &current_state, MutableList &move_list)
 {
     for (int s=0; s<SNAKES_PER_PLAYER; s++)
     {
+        if (!current_state.IsSnakeAlive(s+player_diff))
+            continue;
         int ftick;
         int item_i = move_list.GetItemFromMoveTick(s, 0, ftick);
         SetMoveFromMutableItem(current_state, s+player_diff, item_i, move_list);
@@ -118,8 +128,10 @@ void ExecuteActions(State &current_state, MutableList &move_list)
     string command_str;
     for (int s=0; s<SNAKES_PER_PLAYER; s++)
     {
+        if (!current_state.IsSnakeAlive(s+player_diff))
+            continue;
         command_str += to_string(s+player_diff);
-        command_str += " " + string(DNAME[current_state.snakes[s].next_move]);
+        command_str += " " + string(DNAME[current_state.snakes[s].next_move]) + ";";
     }
     cout<<command_str<<endl;
 }
@@ -148,10 +160,11 @@ int main()
     OptimizeSinglePlayer(single_state, player_moves, FIRST_TURN_MCS, iterations);
     ostringstream oss;
     oss << "[PDATA]["<<game_turn<<"] s_heuristic = "<<fixed<<setprecision(3)<<player_moves.heuristic<<endl;
-    oss << "[PDATA]["<<game_turn<<"] s_iterations = "<<iterations;
+    oss << "[PDATA]["<<game_turn<<"] s_iterations = "<<iterations<<endl;
     oss << "[PDATA]["<<game_turn<<"] s_time = "<<T_DURATION(turn_start, T_NOW);
     cerr<<oss.str()<<endl;
 
+    ToggleRivalSnakes(cache_snakes);
     //TODO adversarial stuff
 
     ExecuteActions(actual_state, player_moves);
@@ -172,10 +185,11 @@ int main()
         OptimizeSinglePlayer(single_state, player_moves, LIMIT_TURN_MCS, iterations);
         ostringstream oss;
         oss << "[PDATA]["<<game_turn<<"] s_heuristic = "<<fixed<<setprecision(3)<<player_moves.heuristic<<endl;
-        oss << "[PDATA]["<<game_turn<<"] s_iterations = "<<iterations;
+        oss << "[PDATA]["<<game_turn<<"] s_iterations = "<<iterations<<endl;
         oss << "[PDATA]["<<game_turn<<"] s_time = "<<T_DURATION(turn_start, T_NOW);
         cerr<<oss.str()<<endl;
 
+        ToggleRivalSnakes(cache_snakes);
         //TODO adversarial stuff
 
         ExecuteActions(actual_state, player_moves);

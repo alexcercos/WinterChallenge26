@@ -4,7 +4,7 @@
 using namespace std;
 
 //TODO remove
-#define constinit constexpr
+// #define constinit constexpr
 
 constexpr int MAX_PLAYER_SNAKES = 4;
 constexpr int MAX_WIDTH = 44; //Can go out of bounds though

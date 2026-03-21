@@ -168,7 +168,8 @@ int main(int argc, char *argv[])
                 << setw(12) << lowest_heuristic[i]
                 << endl;
         }
-        cerr<<"Iterations per second: "<<total_iterations/(T_DURATION(abs_start, T_NOW)/1'000'000)<<" ("<<tests_run<<" tests)"<<endl<<endl;
+        if (T_DURATION(abs_start, T_NOW)/1'000'000>0)
+            cerr<<"Iterations per second: "<<total_iterations/(T_DURATION(abs_start, T_NOW)/1'000'000)<<" ("<<tests_run<<" tests)"<<endl<<endl;
         //Print stats (add aggregate optim % later)
     }
 }

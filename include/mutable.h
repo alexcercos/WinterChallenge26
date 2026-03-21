@@ -359,24 +359,26 @@ MutableList InvertMutableList(const MutableList &move_list)
     MutableList inverted = move_list;
 
     for (int s=0; s<MAX_PLAYER_SNAKES; s++)
-    for (int m=0; m<MAX_MLIST_ITEMS; m++)
     {
-        //Invert snake ref
-        uint32_t snake_id = inverted.get_snake_id(s, m);
-        inverted.set_snake_id(s, m, (snake_id+SNAKES_PER_PLAYER)%(SNAKES_PER_PLAYER * 2));
-
-        //Invert fixed move
-        uint32_t move = inverted.get_move(s, m);
-        if (move == D_LEFT)       inverted.set_move(s, m, D_RIGHT);
-        else if (move == D_RIGHT) inverted.set_move(s, m, D_LEFT);
-
-        //Invert target X
-        uint32_t tx = inverted.get_target_x(s, m);
-        inverted.set_target_x(s, m, 63 - tx);
-
-        //Invert move preference
-        uint32_t pref = inverted.get_preference(s, m);
-        inverted.set_preference(s, m, pref^1U);
+        for (int m=0; m<MAX_MLIST_ITEMS; m++)
+        {
+            //Invert snake ref
+            uint32_t snake_id = inverted.get_snake_id(s, m);
+            inverted.set_snake_id(s, m, (snake_id+SNAKES_PER_PLAYER)%(SNAKES_PER_PLAYER * 2));
+    
+            //Invert fixed move
+            uint32_t move = inverted.get_move(s, m);
+            if (move == D_LEFT)       inverted.set_move(s, m, D_RIGHT);
+            else if (move == D_RIGHT) inverted.set_move(s, m, D_LEFT);
+    
+            //Invert target X
+            uint32_t tx = inverted.get_target_x(s, m);
+            inverted.set_target_x(s, m, 63 - tx);
+    
+            //Invert move preference
+            uint32_t pref = inverted.get_preference(s, m);
+            inverted.set_preference(s, m, pref^1U);
+        }
     }
 
     return inverted;
@@ -518,8 +520,11 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
 
     //If no move, retest with power as not solid
 
-    if (!pow_solid) return; //No moves
-
+    if (!pow_solid)
+    {
+        snake.next_move = snake.body.get_last_move();
+        return; //No moves
+    }
     for (int i=0; i<4; i++)
     {
         next_move = MOVE_PREF_LOOKUP[preference][i];
@@ -548,5 +553,6 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
         snake.next_move = best_move;
         return;
     }
-    //No moves, don't change
+    //No moves
+    snake.next_move = snake.body.get_last_move();
 }
