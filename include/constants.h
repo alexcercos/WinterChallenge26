@@ -43,17 +43,20 @@ inline bool out_of_bounds(int16_t x, int16_t y) { return (x<0 || x>=GRID_SIZE ||
 constexpr int INIT_R_WDW_SIZE = 10; //Amount of simulated turns each step
 constexpr int INIT_R_WDW_STEPS = 25; //Rolling window steps, with overlap (half)
 constexpr int MAX_MLIST_ITEMS = INIT_R_WDW_SIZE/2 + INIT_R_WDW_SIZE*INIT_R_WDW_STEPS/2; //Maximum simulation moves
-constexpr int ADV_R_WDW_SIZE = 6; //Amount of simulated turns each step
-constexpr int ADV_R_WDW_STEPS = 5; //Rolling window steps, with overlap (half)
+constexpr int ADV_R_WDW_SIZE = 10; //Amount of simulated turns each step
+constexpr int ADV_R_WDW_STEPS = 2; //Rolling window steps, with overlap (half)
 constexpr int ADV_LIMIT_MOVES = ADV_R_WDW_SIZE/2 + ADV_R_WDW_SIZE*ADV_R_WDW_STEPS/2; //Maximum simulation moves
 constexpr int TOTAL_STATES = MAX_TURNS + 1; //Includes starting position
 
 constexpr float DECAY_TARGET = 0.001f; // The weight at max move
-constexpr float TERMINAL_SCORE = 30;
-constexpr float LOSSES_SCORE = 1.0f; // Weight of piece loss
-constexpr float KILLS_SCORE = 3.0f; // Weight of snake killed
-constexpr float SNAKE_LENGTH_FACTOR = 0.04f; // Reduction factor of length^2 of snakes
-
+constexpr float TERMINAL_SCORE = 100;
+constexpr float LOSSES_SCORE = 2.0f; // Weight of piece loss
+constexpr float KILLS_SCORE = 7.0f; // Weight of snake killed
+constexpr float SNAKE_LENGTH_FACTOR = 0.03f; // Reduction factor of length^2 of snakes
+constexpr float MIN_DISPUTE_VALUE = 0.6f;
+constexpr float MAX_DISPUTE_VALUE = 3.0f;
+constexpr bool RESET_DISPUTES = true;
+constexpr float IMMEDIATE_TURN_WEIGHT = 10;
 
 //Mutation
 constexpr uint64_t MIN_MUTS = 1;
@@ -61,7 +64,7 @@ constexpr uint64_t MAX_MUTS = 10;
 
 constexpr int MUTATE_FIRST_PROB = 5; //Force mutate first index (all snakes)
 
-constexpr int W_MUTATE_TGT_PW   = 30; // Target close power source
+constexpr int W_MUTATE_TGT_PW   = 50; // Target close power source
 constexpr int W_MUTATE_TAIL     = 15; // Target other own snake tail
 constexpr int W_MUTATE_DRIFT    = 12; // Shift target
 constexpr int W_MUTATE_DELETE   = 10; // Delete move
@@ -88,7 +91,7 @@ constexpr uint64_t POW_DIST_MASKS[CMUT_POW_RANGE] =
     0x0014224100412214,
 };
 //Heuristic weights added by being close to target sources (<< score from eating)
-constexpr float POW_DIST_H_WEIGHT[CMUT_POW_RANGE] = { 0.03f, 0.01f, 0.005f, 0.0002f };
+constexpr float POW_DIST_H_WEIGHT[CMUT_POW_RANGE] = { 0.07f, 0.04f, 0.02f, 0.005f };
 
 
 //Move preference: each pair should be symmetrical
@@ -127,6 +130,7 @@ constexpr array<float, _LIMIT> generate_decay_table()
         // Result: When t=horizon, exp(lnK) = K
         table[t] = expf((static_cast<float>(t) / (_LIMIT-1)) * lnK);
     }
+    table[0] = IMMEDIATE_TURN_WEIGHT;
     
     return table;
 }

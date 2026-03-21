@@ -91,22 +91,20 @@ int main()
     //TODO optimize each power source, find "disputed", use difference in arrival times to bias heuristic
 
     uint32_t iterations = 0;
-    OptimizeSinglePlayer<true>(single_state, player_moves, INITIAL_SINGLE_MCS, true, iterations);
+    while (T_DURATION(turn_start, T_NOW) < FIRST_TURN_MCS)
+    {
+        //Fill disputes implicitly
+        OptimizeSinglePlayer<true>(single_state, player_moves, INITIAL_SINGLE_MCS, true, iterations);
+    }
     oss << "[PDATA]["<<game_turn<<"] sp_heuristic = "<<fixed<<setprecision(3)<<player_moves.heuristic<<endl;
     oss << "[PDATA]["<<game_turn<<"] sp_iterations = "<<iterations<<endl;
     oss << "[PDATA]["<<game_turn<<"] sp_time = "<<T_DURATION(turn_start, T_NOW)<<endl;
     cerr<<oss.str()<<endl;
     ToggleRemovedSnakes(cache_snakes);
 
-    iterations = 0;
+    cerr<<"Disputes="<<dispute_insertions<<": p="<<dispute_player<<" r="<<dispute_rival<<" / "<<powers_list.size()<<endl;
+
     rival_moves = InvertMutableList(player_moves);
-    AdversarialOptimization(actual_state, player_moves, rival_moves, FIRST_TURN_MCS, iterations);
-    oss.str("");
-    oss << "[PDATA]["<<game_turn<<"] ply_heur = "<<fixed<<setprecision(3)<<player_moves.heuristic<<endl;
-    oss << "[PDATA]["<<game_turn<<"] riv_heur = "<<fixed<<setprecision(3)<<rival_moves.heuristic<<endl;
-    oss << "[PDATA]["<<game_turn<<"] a_iterations = "<<iterations<<endl;
-    oss << "[PDATA]["<<game_turn<<"] a_time = "<<T_DURATION(turn_start, T_NOW);
-    cerr<<oss.str()<<endl;
 
     ExecuteActions(actual_state, player_moves);
 
@@ -135,7 +133,7 @@ int main()
         single_state = actual_state;
         RemoveOpponentSnakes(single_state, false, cache_snakes);
         iterations = 0;
-        OptimizeSinglePlayer<false>(single_state, rival_moves, NEXT_SINGLE_MCS*2, false, iterations);
+        OptimizeSinglePlayer<false>(single_state, rival_moves, NEXT_SINGLE_MCS, false, iterations);
         oss.str("");
         oss << "[PDATA]["<<game_turn<<"] sr_heuristic = "<<fixed<<setprecision(3)<<rival_moves.heuristic<<endl;
         oss << "[PDATA]["<<game_turn<<"] sr_iterations = "<<iterations<<endl;
@@ -151,6 +149,8 @@ int main()
         oss << "[PDATA]["<<game_turn<<"] a_iterations = "<<iterations<<endl;
         oss << "[PDATA]["<<game_turn<<"] a_time = "<<T_DURATION(turn_start, T_NOW);
         cerr<<oss.str()<<endl;
+
+        cerr<<"Disputes="<<dispute_insertions<<": p="<<dispute_player<<" r="<<dispute_rival<<" / "<<powers_list.size()<<endl;
 
         ExecuteActions(actual_state, player_moves);
     }

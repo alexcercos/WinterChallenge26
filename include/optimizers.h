@@ -10,15 +10,11 @@ using namespace std;
 //TODO parametrizar con structs
 template<bool mirror>
 void OptimizeSinglePlayer(const State &i_state, MutableList &move_list, 
-    uint64_t time_limit, bool is_player, uint32_t &iterations)
+    uint64_t alloc_time, bool is_player, uint32_t &iterations)
 {
     uint64_t start_time = T_DURATION(turn_start, T_NOW);
-    if (start_time > time_limit)
-    {
-        cerr<<"Time ended!! "<<start_time<<"/"<<time_limit<<endl;
-        return;
-    }
-    uint64_t window_duration = (time_limit - start_time) / INIT_R_WDW_STEPS;
+
+    uint64_t window_duration = alloc_time / INIT_R_WDW_STEPS;
 
     State current_init_st = i_state;
     float prev_heuristic = 0;
@@ -40,7 +36,7 @@ void OptimizeSinglePlayer(const State &i_state, MutableList &move_list,
         {
             MutableList candidate = move_list;
             int mut_amount = randMod(current_max_mut-MIN_MUTS+1) + MIN_MUTS;
-            Mutate(current_init_st, is_player, candidate, mut_amount, last_move, start_move);
+            MutateInitialOpt(current_init_st, is_player, candidate, mut_amount, last_move, start_move);
 
             eval_state = current_init_st;
             EvaluateMovesSingle<mirror>(eval_state, candidate, is_player, start_move, last_move);
@@ -117,10 +113,11 @@ void AdversarialOptimization(const State &i_state, MutableList &player_list, Mut
             int mut_amount = randMod(current_max_mut-MIN_MUTS+1) + MIN_MUTS;
             eval_state = current_init_st;
 
+            //Eval full sequence
             if (player_list.heuristic < rival_list.heuristic)
             {
-                Mutate(current_init_st, true, own_candidate, mut_amount, last_move, start_move);
-                EvaluateMovesAdversarial(eval_state, own_candidate, riv_candidate, start_move, last_move);
+                MutateInitialOpt(current_init_st, true, own_candidate, mut_amount, last_move, start_move);
+                EvaluateMovesAdversarial(eval_state, own_candidate, riv_candidate, start_move, ADV_R_WDW_SIZE);
                 own_candidate.heuristic += ply_prev_heur;
                 riv_candidate.heuristic += riv_prev_heur;
 
@@ -133,8 +130,8 @@ void AdversarialOptimization(const State &i_state, MutableList &player_list, Mut
             }
             else //Rival has less
             {
-                Mutate(current_init_st, false, riv_candidate, mut_amount, last_move, start_move);
-                EvaluateMovesAdversarial(eval_state, own_candidate, riv_candidate, start_move, last_move);
+                MutateInitialOpt(current_init_st, false, riv_candidate, mut_amount, last_move, start_move);
+                EvaluateMovesAdversarial(eval_state, own_candidate, riv_candidate, start_move, ADV_R_WDW_SIZE);
                 own_candidate.heuristic += ply_prev_heur;
                 riv_candidate.heuristic += riv_prev_heur;
 
@@ -146,7 +143,7 @@ void AdversarialOptimization(const State &i_state, MutableList &player_list, Mut
             }
 
             iterations++;
-            if ((iterations & 63) == 0) //Check each several
+            if ((iterations & 15) == 0) //Check each several
             {
                 curr_time = T_DURATION(turn_start, T_NOW);
                 uint64_t t_rem = win_time_limit - curr_time;

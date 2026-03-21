@@ -96,15 +96,15 @@ float AdversarialHeuristic(const State &st, const TurnInfo &info, const bool is_
     {
         score = st.score - st.rival_score
                 + info.player_eats - info.rival_eats
-                + (info.rival_losses - info.player_losses) * LOSSES_SCORE
-                + (info.rival_kills  - info.player_kills)  * KILLS_SCORE;
+                + info.rival_losses - info.player_losses * LOSSES_SCORE
+                + info.rival_kills  - info.player_kills  * KILLS_SCORE;
     }
     else
     {
         score = st.rival_score - st.score
                 + info.rival_eats - info.player_eats
-                + (info.player_losses - info.rival_losses) * LOSSES_SCORE
-                + (info.player_kills  - info.rival_kills)  * KILLS_SCORE;
+                + info.player_losses - info.rival_losses * LOSSES_SCORE
+                + info.player_kills  - info.rival_kills  * KILLS_SCORE;
     }
 
     int16_t dff = is_player ? player_diff : rival_diff;
@@ -131,7 +131,16 @@ float AdversarialHeuristic(const State &st, const TurnInfo &info, const bool is_
         score -= SNAKE_LENGTH_FACTOR * snake.body.size * snake.body.size;
     }
 
-    //TODO terminal bonus?
+    if (st.IsTerminal())
+    {
+        float tsc = 0;
+
+        if (st.score > st.rival_score) tsc = TERMINAL_SCORE;
+        //Prevent ties
+        if (st.score <= st.rival_score) tsc = -TERMINAL_SCORE;
+
+        return score + (is_player ? tsc : -tsc);
+    }
     
     //Score + close targets (add factor)
     return score;

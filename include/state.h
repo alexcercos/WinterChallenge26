@@ -18,8 +18,41 @@ inline int16_t MirrorX(int16_t x) { return (WIDTH - 1 - (x-X_DISP)) + X_DISP; }
 
 uint64_t grid_columns[GRID_SIZE];
 
-int16_t dispute_matrix[GRID_SIZE][GRID_SIZE];
+pair<int16_t,int16_t> dispute_matrix[GRID_SIZE][GRID_SIZE];
 vector<pair<int16_t,int16_t>> powers_list;
+
+int dispute_insertions = 0;
+int dispute_player = 0;
+int dispute_rival = 0;
+
+inline int16_t InsertDispute(int16_t x, int16_t y, int16_t turn, bool is_player)
+{
+    auto [pl,rv] = dispute_matrix[x][y];
+    if (is_player)
+    {
+        if ((pl==0) || (turn < pl))
+        {
+            if ((pl==0) || (pl==MAX_TURNS)) dispute_player++;
+            pl = turn;
+            dispute_insertions++;
+        }
+        if (rv==0) rv = MAX_TURNS;
+    }
+    else
+    {
+        if ((rv==0) || (turn < rv))
+        {
+            if ((rv==0) || (rv==MAX_TURNS)) dispute_rival++;
+            rv = turn;
+            dispute_insertions++;
+        }
+        if (pl==0) pl = MAX_TURNS;
+    }
+    
+    dispute_matrix[x][y] = make_pair(pl,rv);
+
+    return is_player ? (pl-rv) : (rv-pl);
+}
 
 #pragma region Snake
 
@@ -137,7 +170,8 @@ void Snake::ToggleMaskFromGrid(uint64_t (&cols)[GRID_SIZE])
 
 struct TurnInfo //For heuristics
 {
-    int16_t player_eats, rival_eats;
+    //Eats weighted with dispute matrix
+    float player_eats, rival_eats;
     int16_t player_losses, rival_losses;
     int16_t player_kills, rival_kills;
 };
@@ -266,9 +300,21 @@ void State::SimulateTurn(TurnInfo &info)
             UpdateScore(s, 1);
 
             //Insert new item
-            eaten[s] = make_pair(x,y); 
-            if (IsPlayerSnake(s)) info.player_eats++;
-            else info.rival_eats++;
+            eaten[s] = make_pair(x,y);
+
+            //Insert to matrix
+            bool is_player = IsPlayerSnake(s);
+            int16_t advantage = InsertDispute(x, y, turn, is_player);
+            if (mirror)
+            {
+                InsertDispute(MirrorX(x), y, turn, !is_player);
+            }
+
+            //CAPPED (lower score with more advantage)
+            float adv_factor = max(MIN_DISPUTE_VALUE, min(expf(-advantage/5.0f), MAX_DISPUTE_VALUE));
+
+            if (IsPlayerSnake(s)) info.player_eats+=adv_factor;
+            else info.rival_eats+=adv_factor;
         }
         else //Remove tail
         {
@@ -501,6 +547,13 @@ void State::ReadTurnInputs(ST &stream, bool set_time /*=true*/)
         stream >> x >> y; stream.ignore();
         power_bitmask[X_DISP + x] |= (1ULL << (y + Y_DISP));
         powers_list.push_back({X_DISP + x, y + Y_DISP});
+        if (RESET_DISPUTES)
+        {
+            dispute_matrix[X_DISP+x][y+Y_DISP] = make_pair(0,0);
+            dispute_insertions = 0;
+            dispute_player = 0;
+            dispute_rival = 0;
+        }
     }
     int snakebot_count;
     stream >> snakebot_count; stream.ignore();

@@ -249,54 +249,36 @@ void MutableList::MutateTargetPower(int snk, int idx, bool is_player, const Stat
     int min_x = max(prev_x-CMUT_POW_RANGE, X_DISP);
     int max_x = min(prev_x+CMUT_POW_RANGE, X_DISP+WIDTH-1);
 
-    for (int tries=0; tries<3; tries++)
-    {
-        int pick_x = randMod(max_x-min_x+1) + min_x;
+    int range = max_x - min_x + 1;
     
-        if (state.power_bitmask[pick_x]==0) 
-            continue;
-        
-        //Pick random bit
-        int pow_count = __builtin_popcountll(state.power_bitmask[pick_x]);
-        int pick_y = select_kth_bit(state.power_bitmask[pick_x], randMod(pow_count));
-        set_target_x(snk, idx, pick_x);
-        set_target_y(snk, idx, pick_y);
-        return;
-    }
-
-    if (state.snakes[real_snake_id].body.size < 5)
-        return;
-
-    //Pick further targets
-    for (int xdiff = 1; xdiff<GRID_SIZE; xdiff++)
+    // Create a bitmask with 'range' number of 1s (safe for up to 64 bits)
+    uint64_t valid_cols = ((1ULL << range) - 1);
+    range--;
+    while (range>0)
     {
-        if (prev_x + xdiff < GRID_SIZE)
+        // 1. Pick a random available column from the mask
+        int bit_idx = select_kth_bit(valid_cols, randMod(range));
+        range--;
+        
+        int pick_x = min_x + bit_idx;
+        
+        if (state.power_bitmask[pick_x] != 0)
         {
-            int pick_x = prev_x + xdiff;
-            if (state.power_bitmask[pick_x]==0) 
-                continue;
-            
-            //Pick random bit
             int pow_count = __builtin_popcountll(state.power_bitmask[pick_x]);
             int pick_y = select_kth_bit(state.power_bitmask[pick_x], randMod(pow_count));
+            
             set_target_x(snk, idx, pick_x);
             set_target_y(snk, idx, pick_y);
             return;
         }
-        if (prev_x - xdiff >= 0)
-        {
-            int pick_x = prev_x - xdiff;
-            if (state.power_bitmask[pick_x]==0) 
-                continue;
-            
-            //Pick random bit
-            int pow_count = __builtin_popcountll(state.power_bitmask[pick_x]);
-            int pick_y = select_kth_bit(state.power_bitmask[pick_x], randMod(pow_count));
-            set_target_x(snk, idx, pick_x);
-            set_target_y(snk, idx, pick_y);
-            return;
-        }
+        
+        clear_bit(valid_cols, bit_idx); 
     }
+
+    //Select random
+    auto [x,y] = powers_list[randMod(powers_list.size())];
+    set_target_x(snk, idx, x);
+    set_target_y(snk, idx, y);
 }
 
 void MutableList::MutateTargetSnakeTail(int snk, int idx, bool is_player, const State &state)
@@ -386,6 +368,41 @@ void Mutate(const State &state, bool is_player, MutableList &move_list, int mut_
         int current_tick = 0;
         int selected_item = move_list.GetItemFromMoveTick(s, target_tick, current_tick);
         PerformMutation(state, is_player, move_list, s, selected_item);
+    }
+}
+
+void MutateInitialOpt(const State &state, bool is_player, MutableList &move_list, int mut_amount, int max_move, int min_move=0)
+{
+    for (int m = 0; m < mut_amount; m++)
+    {
+        int s = randMod(SNAKES_PER_PLAYER);
+        int target_tick = min_move + randMod(max_move-min_move+1);
+
+        int current_tick = 0;
+        int item = move_list.GetItemFromMoveTick(s, target_tick, current_tick);
+        
+        int mut_type = randMod(100);
+        assert(s>=0 && s<MAX_PLAYER_SNAKES);
+        assert(item<MAX_MLIST_ITEMS);
+
+        if (mut_type < 50)
+            move_list.MutateTargetPower(s, item, is_player, state);
+        else if (mut_type < 75)
+            move_list.MutateTargetSnakeTail(s, item, is_player, state);
+        else if (mut_type < 85)
+            move_list.MutateDrift(s, item);
+        else if (mut_type < 88)
+            move_list.MutateInterpolate(s, item);
+        else if (mut_type < 92)
+            move_list.MutateDelete(s, item);
+        else if (mut_type < 95)
+            move_list.MutateMargin(s, item);
+        else
+        {
+            move_list.MutateRandom(s, item);
+            //Force target
+            move_list.set_move_type(s, item, MOVETYPE_TARGET);
+        }
     }
 }
 

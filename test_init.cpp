@@ -57,7 +57,7 @@ void OptimizeInitial(const State &init_state, MutableList &move_list, uint64_t t
             MutableList candidate = move_list;
 
             int mut_amount = randMod(current_max_mut-MIN_MUTS+1) + MIN_MUTS;
-            Mutate(current_init_st, true, candidate, mut_amount, last_move, start_move);
+            MutateInitialOpt(current_init_st, true, candidate, mut_amount, last_move, start_move);
 
             State eval_state = current_init_st;
             EvaluateMovesSingle<false>(eval_state, candidate, true, start_move, last_move);
@@ -92,7 +92,7 @@ void OptimizeInitial(const State &init_state, MutableList &move_list, uint64_t t
             current_init_st.SimulateTurn<false>(info);
             prev_heuristic += PlayerSingleHeuristic(current_init_st, info, true) * INI_DECAY_LOOKUP[m]; 
             
-            if (current_init_st.turn>=MAX_TURNS)
+            if (current_init_st.powers_left==0 || current_init_st.turn>=MAX_TURNS)
                 return; //Don't check terminal, considers rival snakes
         }
     }
