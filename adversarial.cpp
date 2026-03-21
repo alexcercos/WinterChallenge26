@@ -114,10 +114,7 @@ void OptimizeSinglePlayer(const State &i_state, MutableList &move_list,
             prev_heuristic += PlayerSingleHeuristic(current_init_st, info, is_player) * INI_DECAY_LOOKUP[m]; 
         
             if (current_init_st.powers_left==0 || current_init_st.turn>=MAX_TURNS)
-            {
-                cerr<<"Pows left: "<<current_init_st.powers_left<<"/"<<i_state.powers_left<<endl;
                 return; //Don't check terminal, considers rival snakes
-            }
         }
     }
 }
@@ -147,7 +144,7 @@ void AdversarialOptimization(const State &i_state, MutableList &player_list, Mut
 
         uint64_t win_time_limit = start_time + window_duration*(rw_i+1);
         uint64_t curr_time = T_DURATION(turn_start, T_NOW);
-        int current_max_mut = MAX_MUTS;
+        int current_max_mut = MAX_MUTS/2;
 
         while (curr_time < win_time_limit)
         {
@@ -190,7 +187,7 @@ void AdversarialOptimization(const State &i_state, MutableList &player_list, Mut
             {
                 curr_time = T_DURATION(turn_start, T_NOW);
                 uint64_t t_rem = win_time_limit - curr_time;
-                current_max_mut = MIN_MUTS + (MAX_MUTS - MIN_MUTS) * t_rem / window_duration;
+                current_max_mut = MIN_MUTS + (MAX_MUTS/2 - MIN_MUTS) * t_rem / window_duration;
             }
         }
 

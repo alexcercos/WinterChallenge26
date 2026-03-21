@@ -41,7 +41,7 @@ inline bool invalid_move(uint32_t prev_move, uint32_t move) { return (prev_move 
 inline bool out_of_bounds(int16_t x, int16_t y) { return (x<0 || x>=GRID_SIZE || y<0 || y>=GRID_SIZE); }
 
 constexpr int INIT_R_WDW_SIZE = 10; //Amount of simulated turns each step
-constexpr int INIT_R_WDW_STEPS = 15; //Rolling window steps, with overlap (half)
+constexpr int INIT_R_WDW_STEPS = 25; //Rolling window steps, with overlap (half)
 constexpr int MAX_MLIST_ITEMS = INIT_R_WDW_SIZE/2 + INIT_R_WDW_SIZE*INIT_R_WDW_STEPS/2; //Maximum simulation moves
 constexpr int ADV_R_WDW_SIZE = 6; //Amount of simulated turns each step
 constexpr int ADV_R_WDW_STEPS = 5; //Rolling window steps, with overlap (half)
@@ -50,9 +50,9 @@ constexpr int TOTAL_STATES = MAX_TURNS + 1; //Includes starting position
 
 constexpr float DECAY_TARGET = 0.001f; // The weight at max move
 constexpr float TERMINAL_FACTOR = 2.0f; // Weight of last terminal score * turns left (added to score)
-constexpr float LOSSES_SCORE = 1.5f; // Weight of piece loss
-constexpr float KILLS_SCORE = 5.0f; // Weight of snake killed
-constexpr float SNAKE_LENGTH_FACTOR = 0.05f; // Reduction factor of length^2 of snakes
+constexpr float LOSSES_SCORE = 1.0f; // Weight of piece loss
+constexpr float KILLS_SCORE = 3.0f; // Weight of snake killed
+constexpr float SNAKE_LENGTH_FACTOR = 0.04f; // Reduction factor of length^2 of snakes
 
 
 //Mutation
@@ -88,7 +88,7 @@ constexpr uint64_t POW_DIST_MASKS[CMUT_POW_RANGE] =
     0x0014224100412214,
 };
 //Heuristic weights added by being close to target sources (<< score from eating)
-constexpr float POW_DIST_H_WEIGHT[CMUT_POW_RANGE] = { 0.05f, 0.02f, 0.007f, 0.003f };
+constexpr float POW_DIST_H_WEIGHT[CMUT_POW_RANGE] = { 0.03f, 0.01f, 0.005f, 0.0002f };
 
 
 //Move preference: each pair should be symmetrical
