@@ -152,7 +152,7 @@ void EvaluateMovesSingle(State &eval_state, MutableList &move_list, bool is_play
         }
         TurnInfo info = {};
         eval_state.SimulateTurn<mirror>(info);
-        move_list.heuristic += PlayerSingleHeuristic(eval_state, info, is_player) * DECAY_LOOKUP[m]; 
+        move_list.heuristic += PlayerSingleHeuristic(eval_state, info, is_player) * INI_DECAY_LOOKUP[m]; 
         
         if (eval_state.IsTerminal()) return;
     }
@@ -199,8 +199,8 @@ void EvaluateMovesAdversarial(State &eval_state, MutableList &player_list, Mutab
         }
         TurnInfo info = {};
         eval_state.SimulateTurn<true>(info);
-        player_list.heuristic += AdversarialHeuristic(eval_state, info, true) * DECAY_LOOKUP[m]; 
-        rival_list.heuristic += AdversarialHeuristic(eval_state, info, false) * DECAY_LOOKUP[m];
+        player_list.heuristic += AdversarialHeuristic(eval_state, info, true) * ADV_DECAY_LOOKUP[m]; 
+        rival_list.heuristic += AdversarialHeuristic(eval_state, info, false) * ADV_DECAY_LOOKUP[m];
 
         if (eval_state.IsTerminal()) return;
     }
