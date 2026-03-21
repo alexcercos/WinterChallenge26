@@ -50,8 +50,9 @@ constexpr int TOTAL_STATES = MAX_TURNS + 1; //Includes starting position
 
 constexpr float DECAY_TARGET = 0.001f; // The weight at max move
 constexpr float TERMINAL_SCORE = 20; // Weight of terminal score (added to score)
-constexpr float LOSSES_SCORE = 1.5; // Weight of piece loss
-constexpr float KILLS_SCORE = 6.0; // Weight of snake killed
+constexpr float LOSSES_SCORE = 1.5f; // Weight of piece loss
+constexpr float KILLS_SCORE = 6.0f; // Weight of snake killed
+constexpr float SNAKE_LENGTH_FACTOR = 0.05f; // Reduction factor of length^2 of snakes
 
 
 //Mutation

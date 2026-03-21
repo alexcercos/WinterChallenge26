@@ -84,7 +84,7 @@ void OptimizeInitial(const State &init_state, MutableList &move_list, uint64_t t
             }
             TurnInfo info = {};
             current_init_st.SimulateTurn<true>(info);
-            prev_heuristic += PlayerSingleHeuristic(current_init_st, info) * DECAY_LOOKUP[m]; 
+            prev_heuristic += PlayerSingleHeuristic(current_init_st, info) * INI_DECAY_LOOKUP[m]; 
         }
     }
 }

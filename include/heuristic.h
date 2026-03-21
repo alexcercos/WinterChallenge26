@@ -39,6 +39,9 @@ float PlayerSingleHeuristic(const State &st, const TurnInfo &info)
             uint64_t hits = mask & POW_DIST_MASKS[i];
             score += __builtin_popcountll(hits) * POW_DIST_H_WEIGHT[i];
         }
+
+        //Add length factor
+        score += SNAKE_LENGTH_FACTOR * snake.body.size * snake.body.size;
     }
 
     if (st.IsTerminal()) //Should make it end faster
@@ -103,6 +106,7 @@ float AdversarialHeuristic(const State &st, const TurnInfo &info, const bool is_
     }
 
     int16_t dff = is_player ? player_diff : rival_diff;
+    int16_t rev_dff = is_player ? rival_diff : player_diff;
 
     for (int s=0; s<SNAKES_PER_PLAYER; s++)
     {
@@ -133,6 +137,15 @@ float AdversarialHeuristic(const State &st, const TurnInfo &info, const bool is_
             uint64_t hits = mask & POW_DIST_MASKS[i];
             score += __builtin_popcountll(hits) * POW_DIST_H_WEIGHT[i];
         }
+        score += SNAKE_LENGTH_FACTOR * snake.body.size * snake.body.size;
+    }
+
+    //Substract long opposing snakes
+    for (int s=0; s<SNAKES_PER_PLAYER; s++)
+    {
+        if (!st.IsSnakeAlive(s+rev_dff)) continue;
+        auto &snake = st.snakes[s+rev_dff];
+        score -= SNAKE_LENGTH_FACTOR * snake.body.size * snake.body.size;
     }
 
     if (st.IsTerminal()) //Should make it end faster

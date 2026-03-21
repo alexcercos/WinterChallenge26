@@ -230,7 +230,7 @@ void ExecuteActions(State &current_state, MutableList &move_list)
         if (!current_state.IsSnakeAlive(s+player_diff))
             continue;
         command_str += to_string(s+player_diff);
-        command_str += " " + string(DNAME[current_state.snakes[s].next_move]) + ";";
+        command_str += " " + string(DNAME[current_state.snakes[s+player_diff].next_move]) + ";";
     }
     cout<<command_str<<endl;
 }
