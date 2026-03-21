@@ -343,6 +343,7 @@ void PerformMutation(const State &state, bool is_player, MutableList &move_list,
 {
     int mut_type = randMod(CWM_TOTAL_W);
     assert(s>=0 && s<MAX_PLAYER_SNAKES);
+    assert(item<MAX_MLIST_ITEMS);
 
     if (mut_type < CWM1_TGT_PW)
         move_list.MutateTargetPower(s, item, is_player, state);
@@ -368,6 +369,7 @@ void PerformMutation(const State &state, bool is_player, MutableList &move_list,
         move_list.MutateInsert(s, item);
 }
 
+//max move inclusive
 void Mutate(const State &state, bool is_player, MutableList &move_list, int mut_amount, int max_move, int min_move=0)
 {
     if (min_move==0 && randMod(100)<MUTATE_FIRST_PROB)
@@ -427,7 +429,7 @@ void SplitListAtMove(MutableList &move_list, int m)
 
         //Split item
         if(first_tick==m) continue;
-        assert(item<MAX_MLIST_ITEMS);
+        assert(item<MAX_MLIST_ITEMS-1);
 
         //Displace items
         for (int k = MAX_MLIST_ITEMS - 1; k > item; k--)

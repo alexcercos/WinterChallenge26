@@ -5,40 +5,56 @@ using namespace std;
 
 #include "state.h"
 
-float PlayerSingleHeuristic(const State &st, const TurnInfo &info)
+inline float PowerDistance(const State &st, const int16_t head_x, const int16_t head_y)
+{
+    uint64_t mask = 0;
+    int col = 0;
+    float score = 0;
+
+    for (int x=head_x-3; x<=head_x+3; x++, col++)
+    {
+        if (x<X_DISP) continue;
+        if (x>=X_DISP+MAX_WIDTH) break;
+        // Extract 7 bits around head_y
+        uint64_t column_bits = (st.power_bitmask[x] >> (head_y - 3)) & 0x7F;
+
+        // Place into mask with 8-bit spacing
+        mask |= (column_bits << (col * 8));
+    }
+
+    for (int i=0; i<CMUT_POW_RANGE; i++)
+    {
+        //Add scores by distance
+        uint64_t hits = mask & POW_DIST_MASKS[i];
+        score += __builtin_popcountll(hits) * POW_DIST_H_WEIGHT[i];
+    }
+    return score;
+}
+
+float PlayerSingleHeuristic(const State &st, const TurnInfo &info, bool is_player)
 {
     //Turn score
-    float score = info.player_eats - info.player_losses * LOSSES_SCORE - info.player_kills * KILLS_SCORE;
+    float score = 0;
+    if (is_player)
+    {
+        score = info.player_eats - info.player_losses * LOSSES_SCORE - info.player_kills * KILLS_SCORE;
+    }
+    else
+    {
+        score = info.rival_eats - info.rival_losses * LOSSES_SCORE - info.rival_kills * KILLS_SCORE;
+    }
+    int16_t dff = is_player ? player_diff : rival_diff;
 
     for (int s=0; s<SNAKES_PER_PLAYER; s++)
     {
-        if (!st.IsSnakeAlive(s+player_diff)) continue;
-        auto &snake = st.snakes[s+player_diff];
+        if (!st.IsSnakeAlive(s+dff)) continue;
+        auto &snake = st.snakes[s+dff];
 
         //Generate close-bitmask (7x7)
         int head_y = snake.body.head_y;
         int head_x = snake.body.head_x;
 
-        uint64_t mask = 0;
-        int col = 0;
-
-        for (int x=head_x-3; x<=head_x+3; x++, col++)
-        {
-            if (x<X_DISP) continue;
-            if (x>=X_DISP+MAX_WIDTH) break;
-            // Extract 7 bits around head_y
-            uint64_t column_bits = (st.power_bitmask[x] >> (head_y - 3)) & 0x7F;
-
-            // Place into mask with 8-bit spacing
-            mask |= (column_bits << (col * 8));
-        }
-
-        for (int i=0; i<CMUT_POW_RANGE; i++)
-        {
-            //Add scores by distance
-            uint64_t hits = mask & POW_DIST_MASKS[i];
-            score += __builtin_popcountll(hits) * POW_DIST_H_WEIGHT[i];
-        }
+        score += PowerDistance(st, head_x, head_y);
 
         //Add length factor
         score += SNAKE_LENGTH_FACTOR * snake.body.size * snake.body.size;
@@ -46,45 +62,11 @@ float PlayerSingleHeuristic(const State &st, const TurnInfo &info)
 
     if (st.IsTerminal()) //Should make it end faster
     {
-        if (st.score > st.rival_score) score += TERMINAL_SCORE;
-        if (st.score < st.rival_score) score -= TERMINAL_SCORE;
+        score *= (MAX_TURNS+1-st.turn) * TERMINAL_FACTOR;
     }
     
     //Score + close targets (add factor)
     return score;
-}
-
-//State & to track eaten power sources
-void EvaluateMovesSingle(State &eval_state, MutableList &move_list, int first_move, int last_move)
-{
-    move_list.heuristic = 0;
-    int ftick;
-
-    //Init move lookups
-    int current_item[SNAKES_PER_PLAYER];
-    int ticks_left[SNAKES_PER_PLAYER];
-    for (int s=0; s<SNAKES_PER_PLAYER; s++)
-    {
-        current_item[s] = move_list.GetItemFromMoveTick(s, first_move, ftick);
-        ticks_left[s] = move_list.get_margin(s, current_item[s]) - first_move + ftick;
-    }
-
-    for (int m=first_move; m<last_move; m++)
-    {
-        for (int s=0; s<SNAKES_PER_PLAYER; s++)
-        {
-            if (ticks_left[s] < 0) //margin 0 is 1 move
-            {
-                current_item[s]++;
-                ticks_left[s] = move_list.get_margin(s, current_item[s]);
-            }
-            SetMoveFromMutableItem(eval_state, s+player_diff, current_item[s], move_list);
-            ticks_left[s]--;
-        }
-        TurnInfo info = {};
-        eval_state.SimulateTurn<true>(info);
-        move_list.heuristic += PlayerSingleHeuristic(eval_state, info) * INI_DECAY_LOOKUP[m]; 
-    }
 }
 
 float AdversarialHeuristic(const State &st, const TurnInfo &info, const bool is_player)
@@ -117,26 +99,7 @@ float AdversarialHeuristic(const State &st, const TurnInfo &info, const bool is_
         int head_y = snake.body.head_y;
         int head_x = snake.body.head_x;
 
-        uint64_t mask = 0;
-        int col = 0;
-
-        for (int x=head_x-3; x<=head_x+3; x++, col++)
-        {
-            if (x<X_DISP) continue;
-            if (x>=X_DISP+MAX_WIDTH) break;
-            // Extract 7 bits around head_y
-            uint64_t column_bits = (st.power_bitmask[x] >> (head_y - 3)) & 0x7F;
-
-            // Place into mask with 8-bit spacing
-            mask |= (column_bits << (col * 8));
-        }
-
-        for (int i=0; i<CMUT_POW_RANGE; i++)
-        {
-            //Add scores by distance
-            uint64_t hits = mask & POW_DIST_MASKS[i];
-            score += __builtin_popcountll(hits) * POW_DIST_H_WEIGHT[i];
-        }
+        score += PowerDistance(st, head_x, head_y);
         score += SNAKE_LENGTH_FACTOR * snake.body.size * snake.body.size;
     }
 
@@ -150,15 +113,49 @@ float AdversarialHeuristic(const State &st, const TurnInfo &info, const bool is_
 
     if (st.IsTerminal()) //Should make it end faster
     {
-        float terminal_val = 0;
-        if (st.score > st.rival_score) terminal_val = TERMINAL_SCORE;
-        else if (st.score < st.rival_score) terminal_val = -TERMINAL_SCORE;
-        
-        score += is_player ? terminal_val : -terminal_val;
+        score *= (MAX_TURNS+1-st.turn) * TERMINAL_FACTOR;
     }
     
     //Score + close targets (add factor)
     return score;
+}
+
+
+//State & to track eaten power sources
+template<bool mirror>
+void EvaluateMovesSingle(State &eval_state, MutableList &move_list, bool is_player, int first_move, int last_move)
+{
+    int16_t dff = is_player ? player_diff : rival_diff;
+    move_list.heuristic = 0;
+    int ftick;
+
+    //Init move lookups
+    int current_item[SNAKES_PER_PLAYER];
+    int ticks_left[SNAKES_PER_PLAYER];
+    for (int s=0; s<SNAKES_PER_PLAYER; s++)
+    {
+        current_item[s] = move_list.GetItemFromMoveTick(s, first_move, ftick);
+        ticks_left[s] = move_list.get_margin(s, current_item[s]) - first_move + ftick;
+    }
+
+    for (int m=first_move; m<last_move; m++)
+    {
+        for (int s=0; s<SNAKES_PER_PLAYER; s++)
+        {
+            if (ticks_left[s] < 0) //margin 0 is 1 move
+            {
+                current_item[s]++;
+                ticks_left[s] = move_list.get_margin(s, current_item[s]);
+            }
+            SetMoveFromMutableItem(eval_state, s+dff, current_item[s], move_list);
+            ticks_left[s]--;
+        }
+        TurnInfo info = {};
+        eval_state.SimulateTurn<mirror>(info);
+        move_list.heuristic += PlayerSingleHeuristic(eval_state, info, is_player) * DECAY_LOOKUP[m]; 
+        
+        if (eval_state.IsTerminal()) return;
+    }
 }
 
 void EvaluateMovesAdversarial(State &eval_state, MutableList &player_list, MutableList &rival_list, int first_move, int last_move)
@@ -202,7 +199,9 @@ void EvaluateMovesAdversarial(State &eval_state, MutableList &player_list, Mutab
         }
         TurnInfo info = {};
         eval_state.SimulateTurn<true>(info);
-        player_list.heuristic += AdversarialHeuristic(eval_state, info, true) * ADV_DECAY_LOOKUP[m]; 
-        rival_list.heuristic += AdversarialHeuristic(eval_state, info, false) * ADV_DECAY_LOOKUP[m]; 
+        player_list.heuristic += AdversarialHeuristic(eval_state, info, true) * DECAY_LOOKUP[m]; 
+        rival_list.heuristic += AdversarialHeuristic(eval_state, info, false) * DECAY_LOOKUP[m];
+
+        if (eval_state.IsTerminal()) return;
     }
 }

@@ -42,21 +42,20 @@ inline bool out_of_bounds(int16_t x, int16_t y) { return (x<0 || x>=GRID_SIZE ||
 
 constexpr int INIT_R_WDW_SIZE = 10; //Amount of simulated turns each step
 constexpr int INIT_R_WDW_STEPS = 15; //Rolling window steps, with overlap (half)
-constexpr int INIT_LIMIT_MOVES = INIT_R_WDW_SIZE/2 + INIT_R_WDW_SIZE*INIT_R_WDW_STEPS/2; //Maximum simulation moves
-constexpr int ADV_R_WDW_SIZE = 10; //Amount of simulated turns each step
-constexpr int ADV_R_WDW_STEPS = 15; //Rolling window steps, with overlap (half)
+constexpr int MAX_MLIST_ITEMS = INIT_R_WDW_SIZE/2 + INIT_R_WDW_SIZE*INIT_R_WDW_STEPS/2; //Maximum simulation moves
+constexpr int ADV_R_WDW_SIZE = 6; //Amount of simulated turns each step
+constexpr int ADV_R_WDW_STEPS = 5; //Rolling window steps, with overlap (half)
 constexpr int ADV_LIMIT_MOVES = ADV_R_WDW_SIZE/2 + ADV_R_WDW_SIZE*ADV_R_WDW_STEPS/2; //Maximum simulation moves
 constexpr int TOTAL_STATES = MAX_TURNS + 1; //Includes starting position
 
 constexpr float DECAY_TARGET = 0.001f; // The weight at max move
-constexpr float TERMINAL_SCORE = 20; // Weight of terminal score (added to score)
+constexpr float TERMINAL_FACTOR = 2.0f; // Weight of last terminal score * turns left (added to score)
 constexpr float LOSSES_SCORE = 1.5f; // Weight of piece loss
-constexpr float KILLS_SCORE = 6.0f; // Weight of snake killed
+constexpr float KILLS_SCORE = 5.0f; // Weight of snake killed
 constexpr float SNAKE_LENGTH_FACTOR = 0.05f; // Reduction factor of length^2 of snakes
 
 
 //Mutation
-constexpr int MAX_MLIST_ITEMS = 100;
 constexpr uint64_t MIN_MUTS = 1;
 constexpr uint64_t MAX_MUTS = 20;
 
@@ -133,5 +132,5 @@ constexpr array<float, _LIMIT> generate_decay_table()
 }
 
 // Guaranteed to be initialized at compile-time/load-time
-constinit const array<float, INIT_LIMIT_MOVES> INI_DECAY_LOOKUP = generate_decay_table<INIT_LIMIT_MOVES>();
-constinit const array<float,  ADV_LIMIT_MOVES> ADV_DECAY_LOOKUP = generate_decay_table<ADV_LIMIT_MOVES>();
+constinit const array<float, MAX_MLIST_ITEMS> INI_DECAY_LOOKUP = generate_decay_table<MAX_MLIST_ITEMS>();
+constinit const array<float, MAX_MLIST_ITEMS> ADV_DECAY_LOOKUP = generate_decay_table<MAX_MLIST_ITEMS>();
