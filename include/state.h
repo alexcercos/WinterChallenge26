@@ -14,8 +14,12 @@ int PLAYER_ID;
 int player_diff, rival_diff; //Offsets for ID
 
 inline bool IsPlayerSnake(int id) { return (id>=SNAKES_PER_PLAYER) == PLAYER_ID; }
+inline int16_t MirrorX(int16_t x) { return (WIDTH - 1 - (x-X_DISP)) + X_DISP; }
 
 uint64_t grid_columns[GRID_SIZE];
+
+int16_t dispute_matrix[GRID_SIZE][GRID_SIZE];
+vector<pair<int16_t,int16_t>> powers_list;
 
 #pragma region Snake
 
@@ -282,7 +286,7 @@ void State::SimulateTurn(TurnInfo &info)
             powers_left--;
             if (mirror) //Remove mirror power source
             {
-                int16_t mx = (WIDTH - 1 - (x-X_DISP)) + X_DISP;
+                int16_t mx = MirrorX(x);
                 if (check_bit(power_bitmask[mx],y)) //Could be in dispute (pick by 2 snakes)
                     powers_left--;
                 clear_bit(power_bitmask[mx], y);
@@ -490,12 +494,13 @@ void State::ReadTurnInputs(ST &stream, bool set_time /*=true*/)
     
     // memset(power_bitmask, 0, sizeof(power_bitmask));
     // memset(cache_snakemask, 0, sizeof(cache_snakemask));
-    
+    powers_list.clear();
     for (int i = 0; i < powers_left; i++)
     {
         int x, y;
         stream >> x >> y; stream.ignore();
         power_bitmask[X_DISP + x] |= (1ULL << (y + Y_DISP));
+        powers_list.push_back(X_DISP + x, y + Y_DISP);
     }
     int snakebot_count;
     stream >> snakebot_count; stream.ignore();

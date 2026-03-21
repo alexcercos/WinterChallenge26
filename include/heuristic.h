@@ -31,6 +31,26 @@ inline float PowerDistance(const State &st, const int16_t head_x, const int16_t 
     return score;
 }
 
+float TargetHeuristic(const State &st, bool is_player, int16_t tx, int16_t ty)
+{
+    float score = 0.0f;
+
+    int16_t dff = is_player ? player_diff : rival_diff;
+
+    for (int s=0; s<SNAKES_PER_PLAYER; s++)
+    {
+        if (!st.IsSnakeAlive(s+dff)) continue;
+        auto &snake = st.snakes[s+dff];
+
+        int head_y = snake.body.head_y;
+        int head_x = snake.body.head_x;
+
+        score -= (abs(tx-head_x) + abs(ty-head_y));
+    }
+
+    return score;
+}
+
 float PlayerSingleHeuristic(const State &st, const TurnInfo &info, bool is_player)
 {
     //Turn score
@@ -120,6 +140,46 @@ float AdversarialHeuristic(const State &st, const TurnInfo &info, const bool is_
     return score;
 }
 
+int EvaluateMovesTarget(State &eval_state, MutableList &move_list, 
+    bool is_player, int first_move, int last_move, int16_t tx, int16_t ty)
+{
+    int16_t dff = is_player ? player_diff : rival_diff;
+    move_list.heuristic = 0;
+    int ftick;
+
+    //Init move lookups
+    int current_item[SNAKES_PER_PLAYER];
+    int ticks_left[SNAKES_PER_PLAYER];
+    for (int s=0; s<SNAKES_PER_PLAYER; s++)
+    {
+        current_item[s] = move_list.GetItemFromMoveTick(s, first_move, ftick);
+        ticks_left[s] = move_list.get_margin(s, current_item[s]) - first_move + ftick;
+    }
+
+    for (int m=first_move; m<last_move; m++)
+    {
+        for (int s=0; s<SNAKES_PER_PLAYER; s++)
+        {
+            if (ticks_left[s] < 0) //margin 0 is 1 move
+            {
+                current_item[s]++;
+                ticks_left[s] = move_list.get_margin(s, current_item[s]);
+            }
+            SetMoveFromMutableItem(eval_state, s+dff, current_item[s], move_list);
+            ticks_left[s]--;
+        }
+        TurnInfo info = {};
+        eval_state.SimulateTurn<false>(info);
+        move_list.heuristic += TargetHeuristic(eval_state, is_player, tx, ty) * INI_DECAY_LOOKUP[m]; 
+        
+        if (!check_bit(eval_state.power_bitmask[tx],ty))
+        {
+            move_list.heuristic += 100.0f * INI_DECAY_LOOKUP[m]; 
+            return m + 1; //Return moves to reach
+        }
+    }
+    return MAX_TURNS;
+}
 
 //State & to track eaten power sources
 template<bool mirror>
