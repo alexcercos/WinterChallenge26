@@ -1129,7 +1129,33 @@ void RemoveOpponentSnakes(State &state, bool is_player, uint64_t (&snk_mask)[GRI
 
 void ExecuteActions(State &state)
 {
-    //Print heuristic values in command?
+    string command_str;
+    for (int s=0; s<SNAKES_PER_PLAYER; s++)
+    {
+        int snk_i = s + player_diff;
+        
+        int best_m = 0;
+        float best_h = -FLT_MAX;
+        for (int m=0; m<4; m++)
+        {
+            if (invalid_move(state.snakes[s].body.get_last_move(), m))
+                continue;
+            
+            if (snake_trees[snk_i][m].score > best_h)
+            {
+                best_h = snake_trees[snk_i][m].score;
+                best_m = m;
+            }
+        }
+        //Pick highest move from tree root
+
+        command_str += to_string(snk_i);
+        command_str += " " + string(DNAME[best_m]);
+        //Heuristic values
+        command_str += " " + to_string(int(clamp(best_h,-1000.0f,1000.0f))); 
+        command_str += ";";
+    }
+    cout<<command_str<<endl;
 }
 
 void TurnExecution(State &state, uint64_t time_limit)
@@ -1144,6 +1170,14 @@ void TurnExecution(State &state, uint64_t time_limit)
         time_elapsed = T_DURATION(turn_start, T_NOW);
         rollouts++;
     }    
+    ostringstream oss;
+    oss << fixed<<setprecision(3);
+    oss << "[PDATA]["<<game_turn<<"] sm_iterations = "<<iterations<<endl;
+    oss << "[PDATA]["<<game_turn<<"] sm_rollouts = "<<rollouts<<endl;
+    oss << "[PDATA]["<<game_turn<<"] sm_time = "<<T_DURATION(turn_start, T_NOW)<<endl;
+    oss << "[PDATA]["<<game_turn<<"] disputes = "<<dispute_insertions<<endl;
+    oss << "[PDATA]["<<game_turn<<"] disp_ratio = "<<float(dispute_ratio)/powers_list.size()<<endl;
+    cerr<<oss.str()<<endl;
 
     ExecuteActions(state);
 }
@@ -1180,8 +1214,6 @@ int main()
             oss << fixed<<setprecision(3);
             oss << "[PDATA]["<<game_turn<<"] disp_iterations = "<<iterations<<endl;
             oss << "[PDATA]["<<game_turn<<"] disp_time = "<<T_DURATION(turn_start, T_NOW)<<endl;
-            oss << "[PDATA]["<<game_turn<<"] disputes = "<<dispute_insertions<<endl;
-            oss << "[PDATA]["<<game_turn<<"] disp_ratio = "<<float(dispute_ratio)/powers_list.size()<<endl;
             cerr<<oss.str()<<endl;
         }
         ToggleRemovedSnakes(cache_snakes);
