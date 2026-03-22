@@ -49,14 +49,16 @@ constexpr int ADV_LIMIT_MOVES = ADV_R_WDW_SIZE/2 + ADV_R_WDW_SIZE*ADV_R_WDW_STEP
 constexpr int TOTAL_STATES = MAX_TURNS + 1; //Includes starting position
 
 constexpr float DECAY_TARGET = 0.001f; // The weight at max move
+constexpr float IMMEDIATE_TURN_WEIGHT = 3;
+
 constexpr float TERMINAL_SCORE = 100;
-constexpr float LOSSES_SCORE = 2.0f; // Weight of piece loss
-constexpr float KILLS_SCORE = 7.0f; // Weight of snake killed
+constexpr float LOSSES_SCORE = 1.5f; // Weight of piece loss
+constexpr float KILLS_SCORE = 6.0f; // Weight of snake killed
 constexpr float SNAKE_LENGTH_FACTOR = 0.03f; // Reduction factor of length^2 of snakes
-constexpr float MIN_DISPUTE_VALUE = 0.6f;
-constexpr float MAX_DISPUTE_VALUE = 3.0f;
+constexpr float MIN_DISPUTE_VALUE = 0.8f;
+constexpr float MAX_DISPUTE_VALUE = 1.5f;
 constexpr bool RESET_DISPUTES = true;
-constexpr float IMMEDIATE_TURN_WEIGHT = 10;
+constexpr float HEIGHT_BIAS = 0.01f;
 
 //Mutation
 constexpr uint64_t MIN_MUTS = 1;
@@ -75,9 +77,9 @@ constexpr int W_MUTATE_SN_SOLID =  5; // Flip snake-as-solid bit
 constexpr int W_MUTATE_PREF     =  4; // Change move preference
 constexpr int W_MUTATE_PW_SOLID =  4; // Flip power-as-solid bit
 
-constexpr int W_MUTATE_INSERT   =  2; // Insert random move
+constexpr int W_MUTATE_INSERT   =  6; // Insert random move
 
-constexpr int CMUT_MAXDRIFT = 2; //Maximum target drift in either direction
+constexpr int CMUT_MAXDRIFT = 5; //Maximum target drift in either direction
 constexpr int CMUT_POW_RANGE = 4; //Range to look for power targets
 
 //LOOKUPS
@@ -91,7 +93,7 @@ constexpr uint64_t POW_DIST_MASKS[CMUT_POW_RANGE] =
     0x0014224100412214,
 };
 //Heuristic weights added by being close to target sources (<< score from eating)
-constexpr float POW_DIST_H_WEIGHT[CMUT_POW_RANGE] = { 0.07f, 0.04f, 0.02f, 0.005f };
+constexpr float POW_DIST_H_WEIGHT[CMUT_POW_RANGE] = { 0.1f, 0.05f, 0.025f, 0.01f };
 
 
 //Move preference: each pair should be symmetrical
@@ -128,9 +130,8 @@ constexpr array<float, _LIMIT> generate_decay_table()
         // Formula: exp( (t / horizon) * ln(K) )
         // Result: When t=0, exp(0) = 1.0
         // Result: When t=horizon, exp(lnK) = K
-        table[t] = expf((static_cast<float>(t) / (_LIMIT-1)) * lnK);
+        table[t] = IMMEDIATE_TURN_WEIGHT * expf((static_cast<float>(t) / (_LIMIT-1)) * lnK);
     }
-    table[0] = IMMEDIATE_TURN_WEIGHT;
     
     return table;
 }

@@ -143,8 +143,8 @@ int main(int argc, char *argv[])
                 init_state.KillSnake(s);
             }
 
-            // OptimizeInitial(init_state, player_moves[t], LOCAL_INIT_TIME_MCS, iterations, less_remaining);
-            OptimizeSinglePlayer<false>(init_state, player_moves[t], LOCAL_INIT_TIME_MCS, true, iterations);
+            OptimizeInitial(init_state, player_moves[t], LOCAL_INIT_TIME_MCS, iterations, less_remaining);
+            // OptimizeSinglePlayer<false>(init_state, player_moves[t], LOCAL_INIT_TIME_MCS, true, iterations);
 
             total_iterations += iterations;
             if (total_pows[t] - less_remaining > most_found[t])
@@ -169,7 +169,7 @@ int main(int argc, char *argv[])
     
             // Header
             cerr << setw(6)  << "Test"
-                // << setw(12) << "Least"
+                << setw(12) << "Least"
                 << setw(12) << "Highest"
                 << setw(12) << "Average"
                 << setw(12) << "Lowest"
@@ -178,10 +178,10 @@ int main(int argc, char *argv[])
             for (int i = 0; i < TEST_CASES; i++)
             {
                 ostringstream oss;
-                // oss << most_found[i] << "/" << total_pows[i];
+                oss << most_found[i] << "/" << total_pows[i];
     
                 cerr << setw(6)  << i
-                    // << setw(12) << oss.str()
+                    << setw(12) << oss.str()
                     << setw(12) << highest_heuristic[i]
                     << setw(12) << average_heuristic[i]
                     << setw(12) << lowest_heuristic[i]

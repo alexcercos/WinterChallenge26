@@ -119,6 +119,7 @@ float AdversarialHeuristic(const State &st, const TurnInfo &info, const bool is_
         int head_y = snake.body.head_y;
         int head_x = snake.body.head_x;
 
+        score += max(HEIGHT - (head_y-Y_DISP), HEIGHT*2/3) * HEIGHT_BIAS;
         score += PowerDistance(st, head_x, head_y);
         score += SNAKE_LENGTH_FACTOR * snake.body.size * snake.body.size;
     }
@@ -266,8 +267,8 @@ void EvaluateMovesAdversarial(State &eval_state, MutableList &player_list, Mutab
         }
         TurnInfo info = {};
         eval_state.SimulateTurn<true>(info);
-        player_list.heuristic += AdversarialHeuristic(eval_state, info, true) * ADV_DECAY_LOOKUP[m]; 
-        rival_list.heuristic += AdversarialHeuristic(eval_state, info, false) * ADV_DECAY_LOOKUP[m];
+        player_list.heuristic += AdversarialHeuristic(eval_state, info, true); // * ADV_DECAY_LOOKUP[m]; 
+        rival_list.heuristic += AdversarialHeuristic(eval_state, info, false); // * ADV_DECAY_LOOKUP[m];
 
         if (eval_state.IsTerminal()) return;
     }
