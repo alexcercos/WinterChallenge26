@@ -7,6 +7,8 @@ using namespace std;
 #include "time.h"
 #include "deque.h"
 
+//Move constants in deque for dependency
+
 constexpr int MAX_PLAYER_SNAKES = 4;
 constexpr int MAX_WIDTH = 44; //Can go out of bounds though
 constexpr int MAX_HEIGHT = 24;
@@ -14,32 +16,6 @@ constexpr int MAX_TURNS = 200;
 
 constexpr int X_DISP = 10; //Displace in mask lookup position
 constexpr int Y_DISP = 64 - MAX_HEIGHT - 8; //Some margin for down-drops
-constexpr int GRID_SIZE = 64; //For simmetry purposes
-
-constexpr uint32_t D_UP = 0;     // 00
-constexpr uint32_t D_DOWN = 1;   // 01
-constexpr uint32_t D_LEFT = 2;   // 10
-constexpr uint32_t D_RIGHT = 3;  // 11
-
-constexpr int16_t DX[] = {0, 0, -1, 1};
-constexpr int16_t DY[] = {-1, 1, 0, 0};
-const string DNAME[] = {"UP","DOWN","LEFT","RIGHT"};
-
-inline uint64_t calc_move(int dx, int dy)
-{
-    assert(dx!=dy);
-    assert(dx<=1);
-    assert(dx>=-1);
-    assert(dy<=1);
-    assert(dy>=-1);
-    if (dx < 0) return D_LEFT;
-    if (dx > 0) return D_RIGHT;
-    if (dy < 0) return D_UP;
-    return D_DOWN;
-}
-
-inline bool invalid_move(uint32_t prev_move, uint32_t move) { return (prev_move ^ move) == 1U; }
-inline bool out_of_bounds(int16_t x, int16_t y) { return (x<0 || x>=GRID_SIZE || y<0 || y>=GRID_SIZE); }
 
 int WIDTH, HEIGHT;
 int SNAKES_PER_PLAYER;
@@ -204,10 +180,13 @@ void Snake::ToggleMaskFromGrid(uint64_t (&cols)[GRID_SIZE])
 
 struct TurnInfo //For heuristics
 {
-    //Eats weighted with dispute matrix
-    float player_eats, rival_eats;
-    int16_t player_losses, rival_losses;
-    int16_t player_kills, rival_kills;
+    float WEIGHT_eat; //Weight for eating power source
+    float WEIGHT_loss; //Weight for losing parts
+    float WEIGHT_block; //Weight for blocking rival snakes (collide against snake)
+    float WEIGHT_die;  //Weight for losing full snake
+    float MAX_dispute, MIN_dispute; //Min-max dispute weights
+
+    float snake_heuristics[MAX_PLAYER_SNAKES*2];
 };
 
 struct alignas(32) State
@@ -231,6 +210,8 @@ struct alignas(32) State
 
     inline void KillSnake(int s);
     inline void CollideSnake(int s, TurnInfo &info);
+    void HeadToHeadCollision(int s1, int s2, TurnInfo &info);
+    void ReviewSnakeCollision(int s, TurnInfo &info, int16_t x, int16_t y);
 
     void UpdateScore(int snake_id, int16_t score_diff);
 
@@ -259,19 +240,61 @@ void State::KillSnake(int s)
 void State::CollideSnake(int s, TurnInfo &info)
 {
     assert(IsSnakeAlive(s));
+    bool is_player = IsPlayerSnake(s);
 
     if (snakes[s].IsKilled())
     {
-        if (IsPlayerSnake(s)) info.player_kills++;
-        else info.rival_kills++;
+        info.snake_heuristics[s] -= info.WEIGHT_die * 3;
         KillSnake(s);
     }
     else
     {
-        if (IsPlayerSnake(s)) info.player_losses++;
-        else info.rival_losses++;
+        info.snake_heuristics[s] -= info.WEIGHT_loss;
         UpdateScore(s, -1);
     }
+}
+
+void State::ReviewSnakeCollision(int snk, TurnInfo &info, int16_t x, int16_t y)
+{
+    if (check_bit(grid_columns[x], y)>0) return; //Is wall
+
+    for (int s=0; s<MAX_PLAYER_SNAKES*2; s++)
+    {
+        //Collides against snake
+        if (check_bit(snakes[s].mask[x], y)>0)
+        {
+            if (IsPlayerSnake(snk) == IsPlayerSnake(s))
+                info.snake_heuristics[s] -= info.WEIGHT_block; //Penalize
+            else
+                info.snake_heuristics[s] += info.WEIGHT_block; //Reward
+            return;
+        }
+    }
+}
+
+void State::HeadToHeadCollision(int s1, int s2, TurnInfo &info)
+{
+    //Extra bonus/punishment
+    bool s1_player = IsPlayerSnake(s1);
+    bool s2_player = IsPlayerSnake(s2);
+
+    if (s1_player == s2_player)
+    {
+        //Both penalized extra
+        info.snake_heuristics[s1] -= info.WEIGHT_loss/2;
+        info.snake_heuristics[s2] -= info.WEIGHT_loss/2;
+    }
+    else if (snakes[s1].body.size > snakes[s2].body.size)
+    {
+        info.snake_heuristics[s1] += info.WEIGHT_block/2;
+        info.snake_heuristics[s2] -= info.WEIGHT_loss/2;
+    }
+    else if (snakes[s1].body.size < snakes[s2].body.size)
+    {
+        info.snake_heuristics[s1] -= info.WEIGHT_loss/2;
+        info.snake_heuristics[s2] += info.WEIGHT_block/2;
+    }
+    //No effect if same size
 }
 
 void State::UpdateScore(int snake_id, int16_t score_diff)
@@ -315,8 +338,7 @@ void State::SimulateTurn(TurnInfo &info)
         if (out_of_bounds(x,y))
         {
             KillSnake(s);
-            if (IsPlayerSnake(s)) info.player_kills++;
-            else info.rival_kills++;
+            info.snake_heuristics[s] -= info.WEIGHT_die * snakes[s].body.size;
         }
     }
 
@@ -345,10 +367,9 @@ void State::SimulateTurn(TurnInfo &info)
             }
 
             //CAPPED (lower score with more advantage)
-            float adv_factor = max(MIN_DISPUTE_VALUE, min(expf(-advantage/5.0f), MAX_DISPUTE_VALUE));
+            float adv_factor = max(info.MIN_dispute, min(expf(-advantage/5.0f), info.MAX_dispute));
 
-            if (IsPlayerSnake(s)) info.player_eats+=adv_factor;
-            else info.rival_eats+=adv_factor;
+            info.snake_heuristics[s] += adv_factor * info.WEIGHT_eat;
         }
         else //Remove tail
         {
@@ -397,6 +418,7 @@ void State::SimulateTurn(TurnInfo &info)
             //Remove head (check if >=3 after tail removed)
             set_bit(collided_snakes, s);
             CollideSnake(s, info);
+            ReviewSnakeCollision(s, info, x, y);
         }
         else
         {
@@ -423,6 +445,7 @@ void State::SimulateTurn(TurnInfo &info)
                     snakes[j].RemoveHead();
                     CollideSnake(j, info);
                 }
+                HeadToHeadCollision(i, j, info);
                 set_bit(collided_snakes, i);
                 set_bit(collided_snakes, j);
             }
@@ -452,9 +475,8 @@ void State::SimulateTurn(TurnInfo &info)
             if (snake_fall >= GRID_SIZE)
             {
                 //Excedes bounds, kill
+                info.snake_heuristics[s_i] -= info.WEIGHT_die * snakes[s_i].body.size;
                 KillSnake(s_i);
-                if (IsPlayerSnake(s_i)) info.player_kills++;
-                else info.rival_kills++;
                 clear_bit(remaining_snakes, s_i);
                 continue;
             }
