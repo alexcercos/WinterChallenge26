@@ -23,12 +23,17 @@ constexpr bool RESET_DISPUTES = false;
 constexpr bool TREE_REUSE   = true;
 constexpr int  UCB_MOVES    = 3;    //Moves to perform UCB
 
+//Weights for snake score evaluation
+constexpr float GLOBAL_SCORE_WEIGHT = 0.6f; 
+constexpr float GLOBAL_HEURISTIC_WEIGHT = 0.1f;
+constexpr float LOCAL_HEURISTIC_WEIGHT = 1.0f - GLOBAL_SCORE_WEIGHT - GLOBAL_HEURISTIC_WEIGHT;
 
 //Other
 constexpr int CMUT_MARGIN_DRIFT = 8; //Max mutable change in margin
 constexpr int CMUT_TARGET_DRIFT = 5; //Max mutable change in target drift
 
 #pragma endregion
+
 #pragma region constants
 //Non configurable constants
 
@@ -37,7 +42,9 @@ constexpr int TREE_DEPTH = 3;
 
 //Checks
 static_assert(UCB_MOVES<=TREE_DEPTH);
+static_assert(LOCAL_HEURISTIC_WEIGHT>=0.0f);
 #pragma endregion
+
 //Includes (just those that don't need changes)
 #include "include/random.h"
 #include "include/state.h"
@@ -50,6 +57,7 @@ static_assert(UCB_MOVES<=TREE_DEPTH);
 
 
 #pragma endregion
+
 #pragma region mutations
 
 constexpr uint32_t MOVETYPE_TARGET = 0;
@@ -369,18 +377,22 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
 }
 
 #pragma endregion
+
 #pragma region disputes
 
 
 #pragma endregion
+
 #pragma region adv. HC rollout
 
 
 #pragma endregion
+
 #pragma region smitsimax
 
 
 #pragma endregion
+
 #pragma region aux funcs
 
 void ToggleRemovedSnakes(uint64_t (&snk_mask)[GRID_SIZE])
