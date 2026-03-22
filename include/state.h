@@ -9,13 +9,11 @@ using namespace std;
 
 constexpr float DISPUTE_K = 5.0f; //Divisive factor in exponent
 
-constexpr array<float, MAX_TURNS*2> generate_dispute_exp_table()
+constexpr array<float, MAX_TURNS*2+1> generate_dispute_exp_table()
 {
-    array<float, MAX_TURNS*2> table{};
-    
-    const float lnK = logf(DECAY_TARGET); 
+    array<float, MAX_TURNS*2+1> table{};
 
-    for (int t = 0; t < MAX_TURNS*2; ++t)
+    for (int t = 0; t < MAX_TURNS*2+1; ++t)
     {
         table[t] = expf(-(t-MAX_TURNS)/DISPUTE_K);
     }
@@ -86,9 +84,9 @@ inline int16_t InsertDispute(int16_t x, int16_t y, int16_t turn, bool is_player)
     }
     else
     {
-        if ((c.rv_lowest) || (turn < c.rv_lowest) || (game_turn > c.rv_set))
+        if ((c.rv_lowest==0) || (turn < c.rv_lowest) || (game_turn > c.rv_set))
         {
-            if ((c.rv_lowest) || (c.rv_lowest==MAX_TURNS)) 
+            if ((c.rv_lowest==0) || (c.rv_lowest==MAX_TURNS)) 
             dispute_rival++;
             c.rv_lowest = turn;
             c.rv_set = game_turn;
