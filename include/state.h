@@ -33,11 +33,17 @@ vector<pair<int16_t,int16_t>> powers_list;
 int dispute_insertions = 0;
 int dispute_player = 0;
 int dispute_rival = 0;
+int dispute_ratio = 0; //Should stay at 0
 
 //Return advantage over rival
 inline int16_t InsertDispute(int16_t x, int16_t y, int16_t turn, bool is_player)
 {
     auto [pl,rv] = dispute_matrix[x][y];
+
+    //Clear current
+    if (pl<rv) dispute_ratio--;
+    if (pl>rv) dispute_ratio++;
+
     if (is_player)
     {
         if ((pl==0) || (turn < pl))
@@ -58,6 +64,10 @@ inline int16_t InsertDispute(int16_t x, int16_t y, int16_t turn, bool is_player)
         }
         if (pl==0) pl = MAX_TURNS;
     }
+
+    //ReAdd dispute ratio
+    if (pl<rv) dispute_ratio++;
+    if (pl>rv) dispute_ratio--;
     
     dispute_matrix[x][y] = make_pair(pl,rv);
 

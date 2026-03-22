@@ -746,6 +746,13 @@ int main()
             uint64_t alloc_time = min(FIRST_TURN_MCS, FIRST_TURN_MCS-time_elapsed);
             DisputeCalculation(single_state, alloc_time, iterations);
             time_elapsed = T_DURATION(turn_start, T_NOW);
+            ostringstream oss;
+            oss << fixed<<setprecision(3);
+            oss << "[PDATA]["<<game_turn<<"] disp_iterations = "<<iterations<<endl;
+            oss << "[PDATA]["<<game_turn<<"] disp_time = "<<T_DURATION(turn_start, T_NOW)<<endl;
+            oss << "[PDATA]["<<game_turn<<"] disputes = "<<dispute_insertions<<endl;
+            oss << "[PDATA]["<<game_turn<<"] disp_ratio = "<<float(dispute_ratio)/powers_list.size()<<endl;
+            cerr<<oss.str()<<endl;
         }
         ToggleRemovedSnakes(cache_snakes);
     }
