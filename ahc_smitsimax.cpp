@@ -9,6 +9,7 @@ using namespace std::chrono;
 // #define NDEBUG
 
 #pragma region configuration
+
 //Mutation weights
 constexpr int MUTATE_W_TGT_PW = 50;
 constexpr int MUTATE_W_TAIL   = 20;
@@ -18,6 +19,11 @@ constexpr int MUTATE_W_RANDOM =  5;
 
 //Disputes
 constexpr bool RESET_DISPUTES = false;
+//To converge more easily for dispute calculation
+constexpr float INIT_MIN_DISPUTE_VALUE = 0.2f;
+constexpr float INIT_MAX_DISPUTE_VALUE = 10.0f;
+constexpr float INIT_TERMINAL_BONUS = 10.0f; //Added
+
 
 //Smitsimax
 constexpr bool TREE_REUSE   = true;
@@ -28,9 +34,34 @@ constexpr float GLOBAL_SCORE_WEIGHT = 0.6f;
 constexpr float GLOBAL_HEURISTIC_WEIGHT = 0.1f;
 constexpr float LOCAL_HEURISTIC_WEIGHT = 1.0f - GLOBAL_SCORE_WEIGHT - GLOBAL_HEURISTIC_WEIGHT;
 
+constexpr float LOSSES_SCORE = 1.2f; // Weight of piece loss
+constexpr float EAT_SCORE = 1.0f; // Weight of piece gain
+constexpr float DIE_SCORE = 1.6f; // Weight of snake killed (per piece)
+constexpr float BLOCK_SCORE = 0.5f; // Weight of blocking other snake
+constexpr float DEAD_SNAKE_PENALIZATION = -1.0f; //Heuristic value of killed snake (in next turns)
+constexpr float MIN_DISPUTE_VALUE = 0.8f;
+constexpr float MAX_DISPUTE_VALUE = 2.5f;
+
+constexpr float SNAKE_LENGTH_FACTOR = 0.03f; // Weight of snake length
+constexpr float SNAKE_LENGTH_POW = 1.5f; // Length sc = (length)^pow
+
 //Other
-constexpr int CMUT_MARGIN_DRIFT = 8; //Max mutable change in margin
-constexpr int CMUT_TARGET_DRIFT = 5; //Max mutable change in target drift
+constexpr int MARGIN_DRIFT = 8; //Max mutable change in margin
+constexpr int TARGET_DRIFT = 5; //Max mutable change in target drift
+
+constexpr int LOOK_POW_RANGE = 4; //Range to look for power targets
+constexpr uint64_t POW_DIST_MASKS[LOOK_POW_RANGE] =
+{
+    0x0000000814080000,
+    0x0000081422140800,
+    0x0008142241221408,
+    0x0014224100412214,
+};
+//Heuristic weights added by being close to target sources (<< score from eating)
+constexpr float POW_DIST_WEIGHT[LOOK_POW_RANGE] = { 0.07f, 0.04f, 0.025f, 0.015f };
+
+constexpr float DECAY_TARGET = 0.001f; // The weight at max move
+constexpr int DECAY_LIMIT = 60; //Position of decay target value
 
 #pragma endregion
 
@@ -38,7 +69,6 @@ constexpr int CMUT_TARGET_DRIFT = 5; //Max mutable change in target drift
 //Non configurable constants
 
 constexpr int TREE_DEPTH = 3;
-
 
 //Checks
 static_assert(UCB_MOVES<=TREE_DEPTH);
@@ -52,8 +82,50 @@ static_assert(LOCAL_HEURISTIC_WEIGHT>=0.0f);
 #pragma region lookups
 
 #ifndef NDEBUG
-    #define constinit constexpr
+    #define constinit
 #endif
+
+//Move preference: each pair should be symmetrical
+uint32_t MOVE_PREF_LOOKUP[32][4] = 
+{
+    {D_RIGHT, D_LEFT, D_DOWN, D_UP}, {D_LEFT, D_RIGHT, D_DOWN, D_UP},
+    {D_DOWN, D_UP, D_RIGHT, D_LEFT}, {D_DOWN, D_UP, D_LEFT, D_RIGHT},
+    {D_DOWN, D_RIGHT, D_LEFT, D_UP}, {D_DOWN, D_LEFT, D_RIGHT, D_UP},
+    {D_RIGHT, D_LEFT, D_UP, D_DOWN}, {D_LEFT, D_RIGHT, D_UP, D_DOWN},
+    {D_LEFT, D_DOWN, D_UP, D_RIGHT}, {D_RIGHT, D_DOWN, D_UP, D_LEFT},
+    {D_LEFT, D_UP, D_RIGHT, D_DOWN}, {D_RIGHT, D_UP, D_LEFT, D_DOWN},
+    {D_DOWN, D_RIGHT, D_UP, D_LEFT}, {D_DOWN, D_LEFT, D_UP, D_RIGHT},
+    {D_UP, D_LEFT, D_RIGHT, D_DOWN}, {D_UP, D_RIGHT, D_LEFT, D_DOWN},
+    {D_LEFT, D_UP, D_DOWN, D_RIGHT}, {D_RIGHT, D_UP, D_DOWN, D_LEFT},
+    {D_RIGHT, D_DOWN, D_LEFT, D_UP}, {D_LEFT, D_DOWN, D_RIGHT, D_UP},
+    {D_UP, D_LEFT, D_DOWN, D_RIGHT}, {D_UP, D_RIGHT, D_DOWN, D_LEFT},
+    {D_UP, D_DOWN, D_LEFT, D_RIGHT}, {D_UP, D_DOWN, D_RIGHT, D_LEFT},
+    //Repeated
+    {D_UP, D_DOWN, D_LEFT, D_RIGHT}, {D_UP, D_DOWN, D_RIGHT, D_LEFT},
+    {D_LEFT, D_UP, D_DOWN, D_RIGHT}, {D_RIGHT, D_UP, D_DOWN, D_LEFT},
+    {D_LEFT, D_UP, D_RIGHT, D_DOWN}, {D_RIGHT, D_UP, D_LEFT, D_DOWN},
+    {D_DOWN, D_RIGHT, D_LEFT, D_UP}, {D_DOWN, D_LEFT, D_RIGHT, D_UP},
+};
+
+constexpr array<float, MAX_TURNS+1> generate_decay_table()
+{
+    array<float, MAX_TURNS+1> table{};
+    
+    const float lnK = logf(DECAY_TARGET); 
+
+    for (int t = 0; t < MAX_TURNS+1; ++t)
+    {
+        // Formula: exp( (t / horizon) * ln(K) )
+        // Result: When t=0, exp(0) = 1.0
+        // Result: When t=horizon, exp(lnK) = K
+        table[t] = expf((static_cast<float>(t) / (DECAY_LIMIT-1)) * lnK);
+    }
+    
+    return table;
+}
+
+// Guaranteed to be initialized at compile-time/load-time
+constinit const array<float, MAX_TURNS+1> DECAY_LOOKUP = generate_decay_table();
 
 
 #pragma endregion
@@ -68,7 +140,7 @@ constexpr int SNAKEMUT_MOVES = 4; //To keep it simple; if >4 pick last
 struct SnakeMutable
 {
     uint32_t moves[SNAKEMUT_MOVES];
-    float snk_heuristic, st_heuristic;
+    float heuristic;
 
     static constexpr uint32_t MASK_TARGET    = 0x3F; // 6 bits
     static constexpr uint32_t MASK_MOVE_TYPE = 0x01; // 1 bit
@@ -153,8 +225,8 @@ void Mutate(SnakeMutable &sm, const State &state, const int snake_id)
             prev_x = sm.get_target_x(idx-1);
         
         //Pick random nearby target
-        int min_x = max(prev_x-CMUT_POW_RANGE, X_DISP);
-        int max_x = min(prev_x+CMUT_POW_RANGE, X_DISP+WIDTH-1);
+        int min_x = max(prev_x-LOOK_POW_RANGE, X_DISP);
+        int max_x = min(prev_x+LOOK_POW_RANGE, X_DISP+WIDTH-1);
 
         int range = max_x - min_x + 1;
         
@@ -214,8 +286,8 @@ void Mutate(SnakeMutable &sm, const State &state, const int snake_id)
     {
         int tx = sm.get_target_x(idx);
         int ty = sm.get_target_y(idx);
-        tx = clamp(tx + int(randMod(CMUT_TARGET_DRIFT*2+1) - CMUT_TARGET_DRIFT), 0, 63);
-        ty = clamp(ty + int(randMod(CMUT_TARGET_DRIFT*2+1) - CMUT_TARGET_DRIFT), 0, 63);
+        tx = clamp(tx + int(randMod(TARGET_DRIFT*2+1) - TARGET_DRIFT), 0, 63);
+        ty = clamp(ty + int(randMod(TARGET_DRIFT*2+1) - TARGET_DRIFT), 0, 63);
         sm.set_target_x(idx, tx);
         sm.set_target_y(idx, ty);
     }
@@ -225,9 +297,9 @@ void Mutate(SnakeMutable &sm, const State &state, const int snake_id)
         int margin = sm.get_margin(idx);
         int r = randMod(3);
         if (r == 0)
-            sm.set_margin(idx, max(0, margin - 1 - (int)randMod(CMUT_MARGIN_DRIFT)));
+            sm.set_margin(idx, max(0, margin - 1 - (int)randMod(MARGIN_DRIFT)));
         else if (r==1) 
-            sm.set_margin(idx, min(63, margin + 1 + (int)randMod(CMUT_MARGIN_DRIFT)));
+            sm.set_margin(idx, min(63, margin + 1 + (int)randMod(MARGIN_DRIFT)));
         else
             sm.set_margin(idx, randMod(64));
     }
@@ -380,6 +452,121 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
 
 #pragma region disputes
 
+//Calculate near-power mask
+inline float PowerDistance(const State &st, const int16_t head_x, const int16_t head_y)
+{
+    uint64_t mask = 0;
+    int col = 0;
+    float score = 0;
+
+    for (int x=head_x-3; x<=head_x+3; x++, col++)
+    {
+        if (x<X_DISP) continue;
+        if (x>=X_DISP+MAX_WIDTH) break;
+        // Extract 7 bits around head_y
+        uint64_t column_bits = (st.power_bitmask[x] >> (head_y - 3)) & 0x7F;
+
+        // Place into mask with 8-bit spacing
+        mask |= (column_bits << (col * 8));
+    }
+
+    for (int i=0; i<LOOK_POW_RANGE; i++)
+    {
+        //Add scores by distance
+        uint64_t hits = mask & POW_DIST_MASKS[i];
+        score += __builtin_popcountll(hits) * POW_DIST_WEIGHT[i];
+    }
+    return score;
+}
+
+void SinglePlayerHeuristic(const State &st, const TurnInfo &info, float (&heuristics)[MAX_PLAYER_SNAKES])
+{
+    //Complete individual heuristics
+    float total_h = 0;
+    for (int s=0; s<SNAKES_PER_PLAYER; s++)
+    {
+        heuristics[s] = 0;
+        if (!st.IsSnakeAlive(s+player_diff))
+        {
+            heuristics[s] += DEAD_SNAKE_PENALIZATION;
+            total_h += heuristics[s];
+            continue;
+        }
+        auto &snake = st.snakes[s+player_diff];
+
+       heuristics[s] = info.snake_heuristics[s+player_diff];
+       heuristics[s] += PowerDistance(st, snake.body.head_x, snake.body.head_y);
+       heuristics[s] += SNAKE_LENGTH_FACTOR * powf(snake.body.size, SNAKE_LENGTH_POW);
+        
+        total_h += heuristics[s];
+    }
+    //Aggregate heuristics
+    for (int s=0; s<SNAKES_PER_PLAYER; s++)
+    {
+        heuristics[s]*=LOCAL_HEURISTIC_WEIGHT;
+        heuristics[s]+=(total_h * GLOBAL_HEURISTIC_WEIGHT);
+    }
+    //Final score not used here
+}
+
+void EvaluateMovesSingle(State &eval_state, SnakeMutable (&pl_snakes)[MAX_PLAYER_SNAKES], int first_move, int total_moves)
+{
+    int current_item[MAX_PLAYER_SNAKES];
+    int ticks_left[MAX_PLAYER_SNAKES];
+    for (int s=0; s<SNAKES_PER_PLAYER; s++)
+    {
+        current_item[s] = 0;
+        ticks_left[s] = pl_snakes[s].get_margin(0);
+        pl_snakes[s].heuristic = 0;
+    }
+
+    for (int m=0; m<total_moves; m++)
+    {
+        assert(m+total_moves<=MAX_TURNS);
+        for (int s=0; s<SNAKES_PER_PLAYER; s++)
+        {
+            if (ticks_left[s] < 0)
+            {
+                current_item[s]++;
+                ticks_left[s] = pl_snakes[s].get_margin(current_item[s]);
+            }
+            SetMoveFromMutableItem(eval_state, s+player_diff, current_item[s], pl_snakes[s]);
+            ticks_left[s]--;
+        }
+        TurnInfo info = {};
+        info.MAX_dispute = INIT_MAX_DISPUTE_VALUE;
+        info.MIN_dispute = INIT_MIN_DISPUTE_VALUE;
+        info.WEIGHT_loss = LOSSES_SCORE;
+        info.WEIGHT_eat =  EAT_SCORE;
+        info.WEIGHT_die =  DIE_SCORE;
+        info.WEIGHT_block = BLOCK_SCORE;
+        
+        eval_state.SimulateTurn<true>(info);
+
+        float heuristics[MAX_PLAYER_SNAKES];
+        SinglePlayerHeuristic(eval_state, info, heuristics);
+
+        //Add to lists
+        for (int s=0; s<SNAKES_PER_PLAYER; s++)
+        {
+            //Already weighted (global/local heuristic)
+            pl_snakes[s].heuristic += heuristics[s] * DECAY_LOOKUP[m+first_move];
+        }
+
+        if (eval_state.powers_left==0 || eval_state.turn>=MAX_TURNS)
+        {
+            for (int s=0; s<SNAKES_PER_PLAYER; s++)
+                pl_snakes[s].heuristic += GLOBAL_SCORE_WEIGHT * INIT_TERMINAL_BONUS * DECAY_LOOKUP[first_move+m];
+            return; //Don't check terminal, considers rival snakes
+        }
+    }
+}
+
+//Single player optimization
+void DisputeCalculation(const State &i_state, uint64_t alloc_time, uint32_t &iterations)
+{
+    SnakeMutable pl_snakes[MAX_PLAYER_SNAKES];
+}
 
 #pragma endregion
 
@@ -458,12 +645,15 @@ int main()
 
     { //Optimize for dispute calculation
         uint64_t cache_snakes[GRID_SIZE];
-        RemoveOpponentSnakes(actual_state, true, cache_snakes);
+        State single_state = actual_state;
+        RemoveOpponentSnakes(single_state, true, cache_snakes);
 
         uint32_t iterations = 0;
         uint32_t time_elapsed = 0;
         while (time_elapsed < FIRST_TURN_MCS)
         {
+            uint64_t alloc_time = min(FIRST_TURN_MCS, FIRST_TURN_MCS-time_elapsed);
+            DisputeCalculation(single_state, alloc_time, iterations);
             time_elapsed = T_DURATION(turn_start, T_NOW);
         }
         ToggleRemovedSnakes(cache_snakes);
