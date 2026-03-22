@@ -89,10 +89,10 @@ int main()
     RemoveOpponentSnakes(single_state, true, cache_snakes);
 
     uint32_t iterations = 0;
-    while (T_DURATION(turn_start, T_NOW) < FIRST_TURN_MCS/2)
+    while (T_DURATION(turn_start, T_NOW) < FIRST_TURN_MCS)
     {
         //Fill disputes implicitly
-        OptimizeSinglePlayer<true>(single_state, player_moves, INITIAL_SINGLE_MCS, true, iterations);
+        OptimizeSinglePlayer<true>(single_state, player_moves, FIRST_TURN_MCS/2, true, iterations);
     }
     OptimizeSinglePlayer<false>(single_state, player_moves, FIRST_TURN_MCS/2, true, iterations);
     oss << "[PDATA]["<<game_turn<<"] sp_heuristic = "<<fixed<<setprecision(3)<<player_moves.heuristic<<endl;
@@ -120,7 +120,7 @@ int main()
         single_state = actual_state;
         RemoveOpponentSnakes(single_state, true, cache_snakes);
         iterations = 0;
-        OptimizeSinglePlayer<false>(single_state, player_moves, NEXT_SINGLE_MCS, true, iterations);
+        OptimizeSinglePlayer<false>(single_state, player_moves, DISP_ROLLOUT_MCS, true, iterations);
         oss.str("");
         oss << "[PDATA]["<<game_turn<<"] sp_heuristic = "<<fixed<<setprecision(3)<<player_moves.heuristic<<endl;
         oss << "[PDATA]["<<game_turn<<"] sp_iterations = "<<iterations<<endl;
@@ -132,7 +132,7 @@ int main()
         single_state = actual_state;
         RemoveOpponentSnakes(single_state, false, cache_snakes);
         iterations = 0;
-        OptimizeSinglePlayer<false>(single_state, rival_moves, NEXT_SINGLE_MCS, false, iterations);
+        OptimizeSinglePlayer<false>(single_state, rival_moves, DISP_ROLLOUT_MCS, false, iterations);
         oss.str("");
         oss << "[PDATA]["<<game_turn<<"] sr_heuristic = "<<fixed<<setprecision(3)<<rival_moves.heuristic<<endl;
         oss << "[PDATA]["<<game_turn<<"] sr_iterations = "<<iterations<<endl;

@@ -21,13 +21,15 @@ constexpr int MUTATE_W_DRIFT  = 15;
 constexpr int MUTATE_W_MARGIN = 10;
 constexpr int MUTATE_W_RANDOM =  5;
 
+constexpr int SNAKEMUT_MOVES = 10; //To keep it simple; if >4 pick last
+
 //Disputes
 //To converge more easily for dispute calculation
 constexpr float INIT_MIN_DISPUTE_VALUE = 0.2f;
 constexpr float INIT_MAX_DISPUTE_VALUE = 10.0f;
 constexpr float INIT_TERMINAL_BONUS = 10.0f; //Added
 
-constexpr int INIT_R_WDW_SIZE = 10;
+constexpr int INIT_R_WDW_SIZE = 8;
 constexpr int INIT_R_WDW_STEPS = 15;
 constexpr int INIT_MAX_MUT_CHANCE = 100;
 constexpr int INIT_MIN_MUT_CHANCE = 10;
@@ -44,6 +46,7 @@ constexpr int ADV_ITERATIONS = 50; //Total iterations in one rollout
 //Smitsimax
 constexpr bool TREE_REUSE = true;
 constexpr float UCB_exp = 10.0f;
+constexpr float SM_RUNNING_AVG = 0.3f;
 
 //Weights for snake score evaluation
 constexpr float GLOBAL_SCORE_WEIGHT = 0.3f; 
@@ -62,7 +65,7 @@ constexpr float SNAKE_LENGTH_FACTOR = 0.03f; // Weight of snake length
 constexpr float SNAKE_LENGTH_POW = 1.5f; // Length sc = (length)^pow
 
 //Other
-constexpr int MARGIN_DRIFT = 8; //Max mutable change in margin
+constexpr int MARGIN_DRIFT = 3; //Max mutable change in margin
 constexpr int TARGET_DRIFT = 5; //Max mutable change in target drift
 
 constexpr int LOOK_POW_RANGE = 4; //Range to look for power targets
@@ -174,8 +177,6 @@ constinit const array<float, TOTAL_LOOKUP> INV_SQRT_LOOKUP = make_inv_sqrt_looku
 constexpr uint32_t MOVETYPE_TARGET = 0;
 constexpr uint32_t MOVETYPE_TAIL = 1;
 
-constexpr int SNAKEMUT_MOVES = 4; //To keep it simple; if >4 pick last
-
 struct SnakeMutable
 {
     uint32_t moves[SNAKEMUT_MOVES];
@@ -183,7 +184,7 @@ struct SnakeMutable
 
     static constexpr uint32_t MASK_TARGET    = 0x3F; // 6 bits
     static constexpr uint32_t MASK_MOVE_TYPE = 0x01; // 1 bit
-    static constexpr uint32_t MASK_MARGIN    = 0x3F; // 6 bits
+    static constexpr uint32_t MASK_MARGIN    = 0x0F; // 4 bits
     static constexpr uint32_t MASK_SNAKE_ID  = 0x03; // 2 bits (only own)
     static constexpr uint32_t MASK_PREF      = 0x1F; // 5 bits
     static constexpr uint32_t MASK_PREF_TH   = 0x07; // 3 bits
@@ -944,6 +945,7 @@ inline int node_parent(int index) { return index/4-1; }
 
 Node snake_trees[MAX_PLAYER_SNAKES*2][TREE_NODES];
 
+//TODO filter walls manually
 int UCBSelect(int last_orient, int first_child, Node (&tree)[TREE_NODES])
 {
     int best_move = D_UP;
@@ -991,7 +993,10 @@ void AddResultToNodes(int child_node, float score, Node (&tree)[TREE_NODES])
     {
         assert(child_node<TREE_NODES);
         int32_t t_visits = tree[child_node].visits;
-        tree[child_node].score = (tree[child_node].score * t_visits + score) / (t_visits+1);
+        if (tree[child_node].visits==0)
+            tree[child_node].score = score;
+        else
+            tree[child_node].score = tree[child_node].score*(1.0f-SM_RUNNING_AVG) + score*SM_RUNNING_AVG;
         tree[child_node].visits++;
 
         child_node = node_parent(child_node);
@@ -1014,7 +1019,7 @@ void SmitsimaxRollout(const State &st, uint32_t &iterations)
             int m = UCBSelect(eval_st.snakes[s].body.get_last_move(), selected_nodes[s], snake_trees[s]);
             eval_st.snakes[s].next_move = m;
             if (t<TREE_DEPTH-1) //Don't select last child
-                selected_nodes[s] = node_first_child(selected_nodes[s]) + m;
+                selected_nodes[s] = node_first_child(selected_nodes[s] + m);
         }
         //Perform move
         TurnInfo info = {};
