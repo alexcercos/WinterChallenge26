@@ -35,18 +35,18 @@ constexpr int INIT_MIN_MUT_CHANCE = 10;
 //Adversarial HC
 constexpr float TERMINAL_BONUS = 50.0f; //Added
 
-constexpr int ADV_R_WDW_SIZE = 6;
-constexpr int ADV_R_WDW_STEPS = 4;
+constexpr int ADV_R_WDW_SIZE = 4;
+constexpr int ADV_R_WDW_STEPS = 10;
 constexpr int ADV_MAX_MUT_CHANCE = 100;
 constexpr int ADV_MIN_MUT_CHANCE = 10;
-constexpr int ADV_ITERATIONS = 100; //Total iterations in one rollout
+constexpr int ADV_ITERATIONS = 50; //Total iterations in one rollout
 
 //Smitsimax
-constexpr bool TREE_REUSE   = true;
-constexpr float UCB_exp = 2.0f;
+constexpr bool TREE_REUSE = true;
+constexpr float UCB_exp = 10.0f;
 
 //Weights for snake score evaluation
-constexpr float GLOBAL_SCORE_WEIGHT = 0.6f; 
+constexpr float GLOBAL_SCORE_WEIGHT = 0.3f; 
 constexpr float GLOBAL_HEURISTIC_WEIGHT = 0.1f;
 constexpr float LOCAL_HEURISTIC_WEIGHT = 1.0f - GLOBAL_SCORE_WEIGHT - GLOBAL_HEURISTIC_WEIGHT;
 
@@ -959,7 +959,7 @@ int UCBSelect(int last_orient, int first_child, Node (&tree)[TREE_NODES])
         
         if (tree[first_child+m].visits==0)
         {
-            if ((best_ucb<FLT_MAX) || randMod(2))
+            if ((best_ucb<FLT_MAX) || (randMod(2)==1))
             {
                 best_move = m;
                 best_ucb = FLT_MAX;
@@ -1113,6 +1113,9 @@ void ExecuteActions(State &state)
     for (int s=0; s<SNAKES_PER_PLAYER; s++)
     {
         int snk_i = s + player_diff;
+
+        if (!state.IsSnakeAlive(snk_i))
+            continue;
         
         int best_m = 0;
         float best_h = -FLT_MAX;
@@ -1131,8 +1134,6 @@ void ExecuteActions(State &state)
 
         command_str += to_string(snk_i);
         command_str += " " + string(DNAME[best_m]);
-        //Heuristic values
-        command_str += " " + to_string(int(clamp(best_h,-1000.0f,1000.0f))); 
         command_str += ";";
     }
     cout<<command_str<<endl;
@@ -1158,6 +1159,21 @@ void TurnExecution(State &state, uint64_t time_limit)
     oss << "[PDATA]["<<game_turn<<"] disputes = "<<dispute_insertions<<endl;
     oss << "[PDATA]["<<game_turn<<"] disp_ratio = "<<float(dispute_ratio)/powers_list.size()<<endl;
     cerr<<oss.str()<<endl;
+    
+    cerr<<"           | ";
+    for (int m=0; m<4; m++)
+        cerr<<DNAME[m]<<" | ";
+    cerr<<endl;
+    for (int s=0; s<SNAKES_PER_PLAYER*2; s++)
+    {        
+        cerr<<fixed<<setprecision(3)
+            <<"SNK "<<s<<" h -> | ";
+        for (int m=0; m<4; m++)
+        {
+            cerr<<snake_trees[s][m].score<<"/"<<snake_trees[s][m].visits<<" | ";
+        }
+        cerr<<endl;
+    }
 
     ExecuteActions(state);
 }
