@@ -22,12 +22,20 @@ int SNAKES_PER_PLAYER;
 int PLAYER_ID;
 int player_diff, rival_diff; //Offsets for ID
 
+int game_turn = 0;
+
 inline bool IsPlayerSnake(int id) { return (id>=SNAKES_PER_PLAYER) == PLAYER_ID; }
 inline int16_t MirrorX(int16_t x) { return (WIDTH - 1 - (x-X_DISP)) + X_DISP; }
 
 uint64_t grid_columns[GRID_SIZE];
 
-pair<int16_t,int16_t> dispute_matrix[GRID_SIZE][GRID_SIZE];
+struct DisputeCell 
+{
+    int16_t pl_lowest, rv_lowest;
+    int16_t pl_set, rv_set;
+};
+
+DisputeCell dispute_matrix[GRID_SIZE][GRID_SIZE];
 vector<pair<int16_t,int16_t>> powers_list;
 
 int dispute_insertions = 0;
@@ -38,40 +46,44 @@ int dispute_ratio = 0; //Should stay at 0
 //Return advantage over rival
 inline int16_t InsertDispute(int16_t x, int16_t y, int16_t turn, bool is_player)
 {
-    auto [pl,rv] = dispute_matrix[x][y];
+    DisputeCell c = dispute_matrix[x][y];
 
     //Clear current
-    if (pl<rv) dispute_ratio--;
-    if (pl>rv) dispute_ratio++;
+    if (c.pl_lowest<c.rv_lowest) dispute_ratio--;
+    if (c.pl_lowest>c.rv_lowest) dispute_ratio++;
 
     if (is_player)
     {
-        if ((pl==0) || (turn < pl))
+        if ((c.pl_lowest==0) || (turn < c.pl_lowest) || (game_turn > c.pl_set))
         {
-            if ((pl==0) || (pl==MAX_TURNS)) dispute_player++;
-            pl = turn;
+            if ((c.pl_lowest==0) || (c.pl_lowest==MAX_TURNS)) 
+                dispute_player++;
+            c.pl_lowest = turn;
+            c.pl_set = game_turn;
             dispute_insertions++;
         }
-        if (rv==0) rv = MAX_TURNS;
+        if (c.rv_lowest==0) c.rv_lowest = MAX_TURNS;
     }
     else
     {
-        if ((rv==0) || (turn < rv))
+        if ((c.rv_lowest) || (turn < c.rv_lowest) || (game_turn > c.rv_set))
         {
-            if ((rv==0) || (rv==MAX_TURNS)) dispute_rival++;
-            rv = turn;
+            if ((c.rv_lowest) || (c.rv_lowest==MAX_TURNS)) 
+            dispute_rival++;
+            c.rv_lowest = turn;
+            c.rv_set = game_turn;
             dispute_insertions++;
         }
-        if (pl==0) pl = MAX_TURNS;
+        if (c.pl_lowest==0) c.pl_lowest = MAX_TURNS;
     }
 
     //ReAdd dispute ratio
-    if (pl<rv) dispute_ratio++;
-    if (pl>rv) dispute_ratio--;
+    if (c.pl_lowest<c.rv_lowest) dispute_ratio++;
+    if (c.pl_lowest>c.rv_lowest) dispute_ratio--;
     
-    dispute_matrix[x][y] = make_pair(pl,rv);
+    dispute_matrix[x][y] = c;
 
-    return is_player ? (turn-rv) : (turn-pl);
+    return is_player ? (turn-c.rv_lowest) : (turn-c.pl_lowest);
 }
 
 #pragma region Snake
@@ -228,7 +240,7 @@ struct alignas(32) State
     template<bool mirror>
     void SimulateTurn(TurnInfo &info);
     template<typename ST>
-    void ReadTurnInputs(ST &stream, bool reset_disp, bool set_time=true);
+    void ReadTurnInputs(ST &stream, bool set_time=true);
 
     inline bool IsTerminal() const { return rival_snakes_left==0 || snakes_left==0 || powers_left==0 || turn >= MAX_TURNS; }
 };
@@ -597,7 +609,7 @@ bool Snake::ProcessInputs(string body_str)
 }
 
 template<typename ST>
-void State::ReadTurnInputs(ST &stream, bool reset_disp, bool set_time /*=true*/)
+void State::ReadTurnInputs(ST &stream, bool set_time /*=true*/)
 {
     memset(this, 0, sizeof(*this));
 
@@ -613,13 +625,6 @@ void State::ReadTurnInputs(ST &stream, bool reset_disp, bool set_time /*=true*/)
         stream >> x >> y; stream.ignore();
         power_bitmask[X_DISP + x] |= (1ULL << (y + Y_DISP));
         powers_list.push_back({X_DISP + x, y + Y_DISP});
-        if (reset_disp)
-        {
-            dispute_matrix[X_DISP+x][y+Y_DISP] = make_pair(0,0);
-            dispute_insertions = 0;
-            dispute_player = 0;
-            dispute_rival = 0;
-        }
     }
     int snakebot_count;
     stream >> snakebot_count; stream.ignore();

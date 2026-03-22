@@ -18,7 +18,6 @@ constexpr int MUTATE_W_MARGIN = 10;
 constexpr int MUTATE_W_RANDOM =  5;
 
 //Disputes
-constexpr bool RESET_DISPUTES = false;
 //To converge more easily for dispute calculation
 constexpr float INIT_MIN_DISPUTE_VALUE = 0.2f;
 constexpr float INIT_MAX_DISPUTE_VALUE = 10.0f;
@@ -721,7 +720,6 @@ void TurnExecution(State &state)
 
 int main()
 {
-    int game_turn = 0;
     State actual_state;
 
     { //Initialization
@@ -729,7 +727,7 @@ int main()
         ReadSnakeIds(cin);
 
         State actual_state;
-        actual_state.ReadTurnInputs(cin, false, false);
+        actual_state.ReadTurnInputs(cin, false);
         
         seed = time(NULL);
     }
@@ -763,7 +761,7 @@ int main()
     {
         { //Init next turn
             game_turn++;
-            actual_state.ReadTurnInputs(cin, RESET_DISPUTES);
+            actual_state.ReadTurnInputs(cin);
             actual_state.turn = game_turn;
         }
         
