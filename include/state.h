@@ -7,6 +7,26 @@ using namespace std;
 #include "time.h"
 #include "deque.h"
 
+constexpr float DISPUTE_K = 5.0f; //Divisive factor in exponent
+
+constexpr array<float, MAX_TURNS*2> generate_dispute_exp_table()
+{
+    array<float, MAX_TURNS*2> table{};
+    
+    const float lnK = logf(DECAY_TARGET); 
+
+    for (int t = 0; t < MAX_TURNS*2; ++t)
+    {
+        table[t] = expf(-(t-MAX_TURNS)/DISPUTE_K);
+    }
+    
+    return table;
+}
+
+// Guaranteed to be initialized at compile-time/load-time
+constinit const array<float, MAX_TURNS*2> DISPUTE_EXP_LOOKUP = generate_dispute_exp_table();
+
+
 //Move constants in deque for dependency
 
 constexpr int MAX_PLAYER_SNAKES = 4;
@@ -389,7 +409,7 @@ void State::SimulateTurn(TurnInfo &info)
             }
 
             //CAPPED (lower score with more advantage)
-            float adv_factor = max(info.MIN_dispute, min(expf(-advantage/5.0f), info.MAX_dispute));
+            float adv_factor = max(info.MIN_dispute, min(DISPUTE_EXP_LOOKUP[MAX_TURNS+advantage], info.MAX_dispute));
 
             info.snake_heuristics[s] += adv_factor * info.WEIGHT_eat;
         }
