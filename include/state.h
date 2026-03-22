@@ -22,7 +22,7 @@ constexpr array<float, MAX_TURNS*2+1> generate_dispute_exp_table()
 }
 
 // Guaranteed to be initialized at compile-time/load-time
-constinit const array<float, MAX_TURNS*2> DISPUTE_EXP_LOOKUP = generate_dispute_exp_table();
+constinit const array<float, MAX_TURNS*2+1> DISPUTE_EXP_LOOKUP = generate_dispute_exp_table();
 
 
 //Move constants in deque for dependency
@@ -407,6 +407,8 @@ void State::SimulateTurn(TurnInfo &info)
             }
 
             //CAPPED (lower score with more advantage)
+            assert(MAX_TURNS+advantage >= 0);
+            assert(MAX_TURNS+advantage <= MAX_TURNS*2);
             float adv_factor = max(info.MIN_dispute, min(DISPUTE_EXP_LOOKUP[MAX_TURNS+advantage], info.MAX_dispute));
 
             info.snake_heuristics[s] += adv_factor * info.WEIGHT_eat;

@@ -158,14 +158,14 @@ constexpr array<float, TOTAL_LOOKUP> make_inv_sqrt_lookup()
     array<float, TOTAL_LOOKUP> arr{};
 
     for (size_t i = 0; i < TOTAL_LOOKUP; ++i)
-        arr[i] = 1.0 / sqrtf(i+1);
+        arr[i] = 1.0f / sqrtf(i+1);
     
     return arr;
 }
 
 //Works live
-constinit array<float, TOTAL_LOOKUP> SQRT_LN_LOOKUP = make_sqrt_ln_lookup();
-constinit array<float, TOTAL_LOOKUP> INV_SQRT_LOOKUP = make_inv_sqrt_lookup();
+constinit const array<float, TOTAL_LOOKUP> SQRT_LN_LOOKUP = make_sqrt_ln_lookup();
+constinit const array<float, TOTAL_LOOKUP> INV_SQRT_LOOKUP = make_inv_sqrt_lookup();
 
 #pragma endregion
 
@@ -271,8 +271,7 @@ void Mutate(SnakeMutable &sm, const State &state, const int snake_id)
         
         // Create a bitmask with 'range' number of 1s (safe for up to 64 bits)
         uint64_t valid_cols = ((1ULL << range) - 1);
-        range--;
-        while (range>0)
+        while ((range>0) && (valid_cols!=0))
         {
             // 1. Pick a random available column from the mask
             int bit_idx = select_kth_bit(valid_cols, randMod(range));
@@ -313,9 +312,12 @@ void Mutate(SnakeMutable &sm, const State &state, const int snake_id)
         
         for (int i=0; i<SNAKES_PER_PLAYER; i++)
         {
+            int true_id = i + (is_player ? player_diff : rival_diff);
+            if (!state.IsSnakeAlive(true_id))
+                continue;
             if (target_snk==0)
             {
-                sm.set_snake_id(idx, i + (is_player ? player_diff : rival_diff));
+                sm.set_snake_id(idx, true_id);
                 return;
             }
             target_snk--;
@@ -615,6 +617,8 @@ void DisputeCalculation(const State &i_state, uint64_t alloc_time, uint32_t &ite
 {
     SnakeMutable pl_snakes[MAX_PLAYER_SNAKES] = {};
     SetRandom(pl_snakes);
+    for (int s=0; s<SNAKES_PER_PLAYER; s++)
+        pl_snakes[s].heuristic = -FLT_MAX;
     uint64_t window_duration = alloc_time / INIT_R_WDW_STEPS;
 
     State current_init_st = i_state;
@@ -764,11 +768,11 @@ void EvaluateMovesAdversarial(State &eval_state, SnakeMutable (&pl_snakes)[MAX_P
     {
         current_item[s+player_diff] = 0;
         ticks_left[s+player_diff] = pl_snakes[s].get_margin(0);
-        pl_snakes[s+player_diff].heuristic = 0;
+        pl_snakes[s].heuristic = 0;
 
         current_item[s+rival_diff] = 0;
         ticks_left[s+rival_diff] = rv_snakes[s].get_margin(0);
-        rv_snakes[s+rival_diff].heuristic = 0;
+        rv_snakes[s].heuristic = 0;
     }
 
     for (int m=0; m<total_moves; m++)
@@ -928,24 +932,24 @@ void AdversarialRollout(const State &i_state, uint32_t &iterations,
         for (int s=0; s<SNAKES_PER_PLAYER; s++)
         {
             uint32_t pmargin = pl_snakes[s].get_margin(0);
-            if (pmargin < INIT_R_WDW_SIZE/2)
+            if (pmargin < ADV_R_WDW_SIZE/2)
             {
                 //Init random with 1 move
                 pl_snakes[s].set_random(0);
                 pl_snakes[s].set_margin(0, 0);
             }
             else
-                pl_snakes[s].set_margin(0, pmargin-INIT_R_WDW_SIZE/2);
+                pl_snakes[s].set_margin(0, pmargin-ADV_R_WDW_SIZE/2);
             
             uint32_t rmargin = rv_snakes[s].get_margin(0);
-            if (rmargin < INIT_R_WDW_SIZE/2)
+            if (rmargin < ADV_R_WDW_SIZE/2)
             {
                 //Init random with 1 move
                 rv_snakes[s].set_random(0);
                 rv_snakes[s].set_margin(0, 0);
             }
             else
-                rv_snakes[s].set_margin(0, rmargin-INIT_R_WDW_SIZE/2);
+                rv_snakes[s].set_margin(0, rmargin-ADV_R_WDW_SIZE/2);
         }
     }
     iterations+=ADV_ITERATIONS;
@@ -960,19 +964,21 @@ void AdversarialRollout(const State &i_state, uint32_t &iterations,
 struct Node
 {
     float score; //Score diff, map control?
-    uint32_t visits;
+    int32_t visits;
 };
 
 inline int node_first_child(int index) { return (index+1)*4; }
 inline int node_parent(int index) { return index/4-1; }
 
-uint32_t total_visits = 0;
 Node snake_trees[MAX_PLAYER_SNAKES*2][TREE_NODES];
 
-uint32_t UCBSelect(int last_orient, int first_child, uint32_t p_visits, Node (&tree)[TREE_NODES])
+int UCBSelect(int last_orient, int first_child, Node (&tree)[TREE_NODES])
 {
-    uint32_t best_move = D_UP;
+    int best_move = D_UP;
     float best_ucb = -FLT_MAX;
+
+    uint32_t p_visits = 0;
+    for (int m=0; m<4; m++) p_visits += tree[first_child+m].visits;
 
     for (int m=0; m<4; m++)
     {
@@ -991,6 +997,7 @@ uint32_t UCBSelect(int last_orient, int first_child, uint32_t p_visits, Node (&t
         }
 
         assert(p_visits<=TOTAL_LOOKUP);
+        assert(p_visits>0);
 
         float sq_ln_p = SQRT_LN_LOOKUP[p_visits-1];
         float inv_sq_v = INV_SQRT_LOOKUP[tree[first_child+m].visits-1];
@@ -1006,12 +1013,12 @@ uint32_t UCBSelect(int last_orient, int first_child, uint32_t p_visits, Node (&t
     return best_move;
 }
 
-void AddResultToNodes(uint32_t child_node, float score, Node (&tree)[TREE_NODES])
+void AddResultToNodes(int child_node, float score, Node (&tree)[TREE_NODES])
 {
     while (child_node>=0)
     {
         assert(child_node<TREE_NODES);
-        uint32_t t_visits = tree[child_node].visits;
+        int32_t t_visits = tree[child_node].visits;
         tree[child_node].score = (tree[child_node].score * t_visits + score) / (t_visits+1);
         tree[child_node].visits++;
 
@@ -1032,7 +1039,7 @@ void SmitsimaxRollout(const State &st, uint32_t &iterations)
     {
         for (int s=0; s<MAX_PLAYER_SNAKES*2; s++)
         {
-            int m = UCBSelect(st.snakes[s].body.get_last_move(), selected_nodes[s], total_visits, snake_trees[s]);
+            int m = UCBSelect(eval_st.snakes[s].body.get_last_move(), selected_nodes[s], snake_trees[s]);
             eval_st.snakes[s].next_move = m;
             selected_nodes[s] = node_first_child(selected_nodes[s]) + m;
         }
@@ -1138,7 +1145,7 @@ void ExecuteActions(State &state)
         float best_h = -FLT_MAX;
         for (int m=0; m<4; m++)
         {
-            if (invalid_move(state.snakes[s].body.get_last_move(), m))
+            if (invalid_move(state.snakes[snk_i].body.get_last_move(), m))
                 continue;
             
             if (snake_trees[snk_i][m].score > best_h)
