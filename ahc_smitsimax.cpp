@@ -24,6 +24,10 @@ constexpr float INIT_MIN_DISPUTE_VALUE = 0.2f;
 constexpr float INIT_MAX_DISPUTE_VALUE = 10.0f;
 constexpr float INIT_TERMINAL_BONUS = 10.0f; //Added
 
+constexpr int INIT_R_WDW_SIZE = 10;
+constexpr int INIT_R_WDW_STEPS = 15;
+constexpr int INIT_MAX_MUT_CHANCE = 100;
+constexpr int INIT_MIN_MUT_CHANCE = 10;
 
 //Smitsimax
 constexpr bool TREE_REUSE   = true;
@@ -562,10 +566,97 @@ void EvaluateMovesSingle(State &eval_state, SnakeMutable (&pl_snakes)[MAX_PLAYER
     }
 }
 
-//Single player optimization
+//Single player optimization, fill dispute matrix
 void DisputeCalculation(const State &i_state, uint64_t alloc_time, uint32_t &iterations)
 {
-    SnakeMutable pl_snakes[MAX_PLAYER_SNAKES];
+    SnakeMutable pl_snakes[MAX_PLAYER_SNAKES] = {};
+    uint64_t window_duration = alloc_time / INIT_R_WDW_STEPS;
+
+    State current_init_st = i_state;
+    float prev_heuristics[MAX_PLAYER_SNAKES] = {};
+
+    for (int rw_i=0; rw_i<INIT_R_WDW_STEPS; rw_i++)
+    {
+        int start_move = INIT_R_WDW_SIZE * rw_i / 2;
+        int last_move = INIT_R_WDW_SIZE + start_move;
+
+        uint64_t win_time_limit = window_duration*(rw_i+1);
+        uint64_t curr_time = T_DURATION(turn_start, T_NOW);
+        int current_mut_chance = INIT_MAX_MUT_CHANCE;
+
+        while (curr_time < win_time_limit)
+        {
+            SnakeMutable candidate[MAX_PLAYER_SNAKES];
+            memcpy(candidate, pl_snakes, sizeof(pl_snakes));
+
+            for (int s=0; s<SNAKES_PER_PLAYER; s++)
+            {
+                if (randMod(100) > current_mut_chance)
+                    continue;
+                Mutate(candidate[s], current_init_st, s);
+            }
+            State eval_state = current_init_st;
+            EvaluateMovesSingle(eval_state, candidate, start_move, INIT_R_WDW_SIZE);
+            
+            for (int s=0; s<SNAKES_PER_PLAYER; s++)
+            {
+                candidate[s].heuristic += prev_heuristics[s];
+
+                if (candidate[s].heuristic > pl_snakes[s].heuristic)
+                    pl_snakes[s] = candidate[s];
+            }
+
+            iterations++;
+            if ((iterations & 63) == 0) //Check each several
+            {
+                curr_time = T_DURATION(turn_start, T_NOW);
+                uint64_t t_rem = win_time_limit - curr_time;
+                current_mut_chance = INIT_MAX_MUT_CHANCE + (INIT_MAX_MUT_CHANCE - INIT_MIN_MUT_CHANCE) * t_rem / window_duration;
+            }
+        }
+
+        //Finish rolling window, advance moves
+        for (int m=0; m<INIT_R_WDW_SIZE/2; m++)
+        {
+            for (int s=0; s<SNAKES_PER_PLAYER; s++)
+            {
+                if (!current_init_st.IsSnakeAlive(s+player_diff))
+                    continue;
+                int ftick;
+                
+                int item_i = pl_snakes[s].GetItemFromMoveTick(m);
+                SetMoveFromMutableItem(current_init_st, s+player_diff, item_i, pl_snakes[s]);
+            }
+            TurnInfo info = {};
+            current_init_st.SimulateTurn<true>(info);
+            
+            float new_h[MAX_PLAYER_SNAKES];
+            SinglePlayerHeuristic(current_init_st, info, new_h);
+
+            //Add to lists
+            for (int s=0; s<SNAKES_PER_PLAYER; s++)
+            {
+                //Already weighted (global/local heuristic)
+                prev_heuristics[s] += new_h[s] * DECAY_LOOKUP[m+start_move];
+            }
+            
+            if (current_init_st.powers_left==0 || current_init_st.turn>=MAX_TURNS)
+                return; //Don't check terminal, considers rival snakes
+        }
+        //Substract moves
+        for (int s=0; s<SNAKES_PER_PLAYER; s++)
+        {
+            uint32_t margin = pl_snakes[s].get_margin(0);
+            if (margin < INIT_R_WDW_SIZE/2)
+            {
+                //Init random with 1 move
+                pl_snakes[s].set_random(0);
+                pl_snakes[s].set_margin(0, 0);
+            }
+            else
+                pl_snakes[s].set_margin(0, margin-INIT_R_WDW_SIZE/2);
+        }
+    }
 }
 
 #pragma endregion
