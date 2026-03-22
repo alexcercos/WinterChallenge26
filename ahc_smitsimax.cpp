@@ -28,6 +28,15 @@ constexpr int INIT_R_WDW_STEPS = 15;
 constexpr int INIT_MAX_MUT_CHANCE = 100;
 constexpr int INIT_MIN_MUT_CHANCE = 10;
 
+//Adversarial HC
+constexpr float TERMINAL_BONUS = 50.0f; //Added
+
+constexpr int ADV_R_WDW_SIZE = 6;
+constexpr int ADV_R_WDW_STEPS = 4;
+constexpr int ADV_MAX_MUT_CHANCE = 100;
+constexpr int ADV_MIN_MUT_CHANCE = 10;
+constexpr int ADV_ITERATIONS = 100; //Total iterations in one rollout
+
 //Smitsimax
 constexpr bool TREE_REUSE   = true;
 constexpr int  UCB_MOVES    = 3;    //Moves to perform UCB
@@ -72,10 +81,12 @@ constexpr int DECAY_LIMIT = 60; //Position of decay target value
 //Non configurable constants
 
 constexpr int TREE_DEPTH = 3;
+constexpr int ADV_ST_ITR = ADV_ITERATIONS / ADV_R_WDW_STEPS;
 
 //Checks
 static_assert(UCB_MOVES<=TREE_DEPTH);
 static_assert(LOCAL_HEURISTIC_WEIGHT>=0.0f);
+static_assert(ADV_ST_ITR>0);
 #pragma endregion
 
 //Includes (just those that don't need changes)
@@ -451,6 +462,15 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
     snake.next_move = snake.body.get_last_move();
 }
 
+void SetRandom(SnakeMutable (&ms)[MAX_PLAYER_SNAKES])
+{
+    for (int s=0; s<MAX_PLAYER_SNAKES; s++)
+    {
+        for (int i=0; i<SNAKEMUT_MOVES; i++)
+            ms[s].set_random(i);
+    }
+}
+
 #pragma endregion
 
 #pragma region disputes
@@ -525,7 +545,7 @@ void EvaluateMovesSingle(State &eval_state, SnakeMutable (&pl_snakes)[MAX_PLAYER
 
     for (int m=0; m<total_moves; m++)
     {
-        assert(m+total_moves<=MAX_TURNS);
+        assert(m+first_move<=MAX_TURNS);
         for (int s=0; s<SNAKES_PER_PLAYER; s++)
         {
             if (ticks_left[s] < 0)
@@ -569,6 +589,7 @@ void EvaluateMovesSingle(State &eval_state, SnakeMutable (&pl_snakes)[MAX_PLAYER
 void DisputeCalculation(const State &i_state, uint64_t alloc_time, uint32_t &iterations)
 {
     SnakeMutable pl_snakes[MAX_PLAYER_SNAKES] = {};
+    SetRandom(pl_snakes);
     uint64_t window_duration = alloc_time / INIT_R_WDW_STEPS;
 
     State current_init_st = i_state;
@@ -610,7 +631,7 @@ void DisputeCalculation(const State &i_state, uint64_t alloc_time, uint32_t &ite
             {
                 curr_time = T_DURATION(turn_start, T_NOW);
                 uint64_t t_rem = win_time_limit - curr_time;
-                current_mut_chance = INIT_MAX_MUT_CHANCE + (INIT_MAX_MUT_CHANCE - INIT_MIN_MUT_CHANCE) * t_rem / window_duration;
+                current_mut_chance = INIT_MIN_MUT_CHANCE + (INIT_MAX_MUT_CHANCE - INIT_MIN_MUT_CHANCE) * t_rem / window_duration;
             }
         }
 
@@ -621,12 +642,17 @@ void DisputeCalculation(const State &i_state, uint64_t alloc_time, uint32_t &ite
             {
                 if (!current_init_st.IsSnakeAlive(s+player_diff))
                     continue;
-                int ftick;
                 
                 int item_i = pl_snakes[s].GetItemFromMoveTick(m);
                 SetMoveFromMutableItem(current_init_st, s+player_diff, item_i, pl_snakes[s]);
             }
             TurnInfo info = {};
+            info.MAX_dispute = INIT_MAX_DISPUTE_VALUE;
+            info.MIN_dispute = INIT_MIN_DISPUTE_VALUE;
+            info.WEIGHT_loss = LOSSES_SCORE;
+            info.WEIGHT_eat =  EAT_SCORE;
+            info.WEIGHT_die =  DIE_SCORE;
+            info.WEIGHT_block = BLOCK_SCORE;
             current_init_st.SimulateTurn<true>(info);
             
             float new_h[MAX_PLAYER_SNAKES];
@@ -661,6 +687,245 @@ void DisputeCalculation(const State &i_state, uint64_t alloc_time, uint32_t &ite
 #pragma endregion
 
 #pragma region adv. HC rollout
+
+void AdversarialHeuristic(const State &st, const TurnInfo &info, bool is_player, float (&heuristics)[MAX_PLAYER_SNAKES])
+{
+    int16_t dff = is_player ? player_diff : rival_diff;
+    //Complete individual heuristics
+    float total_h = 0;
+    for (int s=0; s<SNAKES_PER_PLAYER; s++)
+    {
+        heuristics[s] = 0;
+        if (!st.IsSnakeAlive(s+dff))
+        {
+            heuristics[s] += DEAD_SNAKE_PENALIZATION;
+            total_h += heuristics[s];
+            continue;
+        }
+        auto &snake = st.snakes[s+dff];
+
+       heuristics[s] = info.snake_heuristics[s+dff];
+       heuristics[s] += PowerDistance(st, snake.body.head_x, snake.body.head_y);
+       heuristics[s] += SNAKE_LENGTH_FACTOR * powf(snake.body.size, SNAKE_LENGTH_POW);
+        
+        total_h += heuristics[s];
+    }
+
+    //Add scores
+    float curr_score = (st.score - st.rival_score) * GLOBAL_SCORE_WEIGHT;
+
+    if (st.IsTerminal())
+    {
+        if (st.score > st.rival_score) curr_score += TERMINAL_BONUS;
+        //Prevent ties
+        if (st.score <= st.rival_score) curr_score -= TERMINAL_BONUS;
+    }
+
+    //Aggregate heuristics
+    for (int s=0; s<SNAKES_PER_PLAYER; s++)
+    {
+        heuristics[s]*=LOCAL_HEURISTIC_WEIGHT;
+        heuristics[s]+=(total_h * GLOBAL_HEURISTIC_WEIGHT);
+        heuristics[s]+=((is_player ? curr_score : -curr_score) * GLOBAL_SCORE_WEIGHT);
+    }
+}
+
+void EvaluateMovesAdversarial(State &eval_state, SnakeMutable (&pl_snakes)[MAX_PLAYER_SNAKES],
+    SnakeMutable (&rv_snakes)[MAX_PLAYER_SNAKES], int first_move, int total_moves)
+{
+    int current_item[MAX_PLAYER_SNAKES*2];
+    int ticks_left[MAX_PLAYER_SNAKES*2];
+    for (int s=0; s<SNAKES_PER_PLAYER; s++)
+    {
+        current_item[s+player_diff] = 0;
+        ticks_left[s+player_diff] = pl_snakes[s].get_margin(0);
+        pl_snakes[s+player_diff].heuristic = 0;
+
+        current_item[s+rival_diff] = 0;
+        ticks_left[s+rival_diff] = rv_snakes[s].get_margin(0);
+        rv_snakes[s+rival_diff].heuristic = 0;
+    }
+
+    for (int m=0; m<total_moves; m++)
+    {
+        assert(m+first_move<=MAX_TURNS); //Should reach terminal and break
+        for (int s=0; s<SNAKES_PER_PLAYER; s++)
+        {
+            if (ticks_left[s+player_diff] < 0)
+            {
+                current_item[s+player_diff]++;
+                ticks_left[s+player_diff] = pl_snakes[s].get_margin(current_item[s+player_diff]);
+            }
+            if (ticks_left[s+rival_diff] < 0)
+            {
+                current_item[s+rival_diff]++;
+                ticks_left[s+rival_diff] = rv_snakes[s].get_margin(current_item[s+rival_diff]);
+            }
+            SetMoveFromMutableItem(eval_state, s+player_diff, current_item[s+player_diff], pl_snakes[s]);
+            SetMoveFromMutableItem(eval_state, s+rival_diff, current_item[s+rival_diff], rv_snakes[s]);
+            ticks_left[s+player_diff]--;
+            ticks_left[s+rival_diff]--;
+        }
+        TurnInfo info = {};
+        info.MAX_dispute = MAX_DISPUTE_VALUE;
+        info.MIN_dispute = MIN_DISPUTE_VALUE;
+        info.WEIGHT_loss = LOSSES_SCORE;
+        info.WEIGHT_eat =  EAT_SCORE;
+        info.WEIGHT_die =  DIE_SCORE;
+        info.WEIGHT_block = BLOCK_SCORE;
+        
+        eval_state.SimulateTurn<true>(info);
+
+        float pl_heuristics[MAX_PLAYER_SNAKES];
+        float rv_heuristics[MAX_PLAYER_SNAKES];
+        AdversarialHeuristic(eval_state, info, true, pl_heuristics);
+        AdversarialHeuristic(eval_state, info, false, rv_heuristics);
+
+        //Add to lists
+        for (int s=0; s<SNAKES_PER_PLAYER; s++)
+        {
+            //Already weighted (global/local heuristic)
+            pl_snakes[s].heuristic += pl_heuristics[s] * DECAY_LOOKUP[m+first_move];
+            rv_snakes[s].heuristic += rv_heuristics[s] * DECAY_LOOKUP[m+first_move];
+        }
+
+        if (eval_state.IsTerminal())
+            return;
+        
+    }
+}
+
+//Return heuristic results for each snake
+void AdversarialRollout(const State &i_state, uint32_t &iterations)
+{
+    SnakeMutable pl_snakes[MAX_PLAYER_SNAKES] = {};
+    SnakeMutable rv_snakes[MAX_PLAYER_SNAKES] = {};
+    SetRandom(pl_snakes);
+    SetRandom(rv_snakes);
+
+    State current_init_st = i_state;
+    float prev_heuristics[MAX_PLAYER_SNAKES*2] = {};
+
+    State eval_state = current_init_st; //Init heuristic
+    EvaluateMovesAdversarial(eval_state, pl_snakes, rv_snakes, UCB_MOVES, ADV_R_WDW_SIZE);
+
+    for (int rw_i=0; rw_i<ADV_R_WDW_STEPS; rw_i++)
+    {
+        int start_move = UCB_MOVES + ADV_R_WDW_SIZE * rw_i / 2;
+        int last_move = ADV_R_WDW_SIZE + start_move;
+
+        for (int it=0; it<ADV_ST_ITR; it++)
+        {
+            int current_mut_chance = ADV_MAX_MUT_CHANCE + (ADV_MAX_MUT_CHANCE - ADV_MIN_MUT_CHANCE) * (ADV_ST_ITR-it) / ADV_ST_ITR;
+            SnakeMutable own_candidate[MAX_PLAYER_SNAKES];
+            SnakeMutable riv_candidate[MAX_PLAYER_SNAKES];
+            memcpy(own_candidate, pl_snakes, sizeof(pl_snakes));
+            memcpy(riv_candidate, rv_snakes, sizeof(rv_snakes));
+
+            eval_state = current_init_st;
+
+            if ((it&1)==0) //Check player
+            {
+                //Mutate
+                for (int s=0; s<SNAKES_PER_PLAYER; s++)
+                {
+                    if (randMod(100) > current_mut_chance)
+                        continue;
+                    Mutate(own_candidate[s], current_init_st, s);
+                }
+            }
+            else
+            {
+                //Mutate
+                for (int s=0; s<SNAKES_PER_PLAYER; s++)
+                {
+                    if (randMod(100) > current_mut_chance)
+                        continue;
+                    Mutate(riv_candidate[s], current_init_st, s);
+                }
+            }
+            //Can accept of other player if improved
+            EvaluateMovesAdversarial(eval_state, own_candidate, riv_candidate, start_move, last_move);
+            for (int s=0; s<SNAKES_PER_PLAYER; s++)
+            {
+                own_candidate[s].heuristic += prev_heuristics[s+player_diff];
+                riv_candidate[s].heuristic += prev_heuristics[s+rival_diff];
+
+                //Accept individually
+                if (own_candidate[s].heuristic > pl_snakes[s].heuristic)
+                    pl_snakes[s] = own_candidate[s];
+                if (riv_candidate[s].heuristic > rv_snakes[s].heuristic)
+                    rv_snakes[s] = riv_candidate[s];
+            }
+        }
+
+        //Finish rolling window, advance moves
+        for (int m=0; m<ADV_R_WDW_SIZE/2; m++)
+        {
+            for (int s=0; s<SNAKES_PER_PLAYER; s++)
+            {
+                if (current_init_st.IsSnakeAlive(s+player_diff))
+                {
+                    int p_item_i = pl_snakes[s].GetItemFromMoveTick(m);
+                    SetMoveFromMutableItem(current_init_st, s+player_diff, p_item_i, pl_snakes[s]);
+                }
+                if (current_init_st.IsSnakeAlive(s+rival_diff))
+                {
+                    int r_item_i = rv_snakes[s].GetItemFromMoveTick(m);
+                    SetMoveFromMutableItem(current_init_st, s+rival_diff, r_item_i, rv_snakes[s]);
+                }
+            }
+            TurnInfo info = {};
+            info.MAX_dispute = MAX_DISPUTE_VALUE;
+            info.MIN_dispute = MIN_DISPUTE_VALUE;
+            info.WEIGHT_loss = LOSSES_SCORE;
+            info.WEIGHT_eat =  EAT_SCORE;
+            info.WEIGHT_die =  DIE_SCORE;
+            info.WEIGHT_block = BLOCK_SCORE;
+            current_init_st.SimulateTurn<false>(info);
+            
+            float pl_new_h[MAX_PLAYER_SNAKES];
+            float rv_new_h[MAX_PLAYER_SNAKES];
+            AdversarialHeuristic(current_init_st, info, true, pl_new_h);
+            AdversarialHeuristic(current_init_st, info, false, rv_new_h);
+
+            //Add to lists
+            for (int s=0; s<SNAKES_PER_PLAYER; s++)
+            {
+                //Already weighted (global/local heuristic)
+                prev_heuristics[s+player_diff] += pl_new_h[s] * DECAY_LOOKUP[m+start_move];
+                prev_heuristics[s+rival_diff] += rv_new_h[s] * DECAY_LOOKUP[m+start_move];
+            }
+            
+            if (current_init_st.powers_left==0 || current_init_st.turn>=MAX_TURNS)
+                return; //Don't check terminal, considers rival snakes
+        }
+        //Substract moves
+        for (int s=0; s<SNAKES_PER_PLAYER; s++)
+        {
+            uint32_t pmargin = pl_snakes[s].get_margin(0);
+            if (pmargin < INIT_R_WDW_SIZE/2)
+            {
+                //Init random with 1 move
+                pl_snakes[s].set_random(0);
+                pl_snakes[s].set_margin(0, 0);
+            }
+            else
+                pl_snakes[s].set_margin(0, pmargin-INIT_R_WDW_SIZE/2);
+            
+            uint32_t rmargin = rv_snakes[s].get_margin(0);
+            if (rmargin < INIT_R_WDW_SIZE/2)
+            {
+                //Init random with 1 move
+                rv_snakes[s].set_random(0);
+                rv_snakes[s].set_margin(0, 0);
+            }
+            else
+                rv_snakes[s].set_margin(0, rmargin-INIT_R_WDW_SIZE/2);
+        }
+    }
+    iterations+=ADV_ITERATIONS;
+}
 
 
 #pragma endregion
@@ -707,10 +972,18 @@ void ExecuteActions(State &state)
     //Print heuristic values in command?
 }
 
-void TurnExecution(State &state)
+void TurnExecution(State &state, uint64_t time_limit)
 {
+    uint32_t time_elapsed = 0;
+    uint32_t iterations = 0;
+    uint32_t rollouts = 0;
 
-    //Call function (loop) for AHC rollouts
+    while (time_elapsed < time_limit)
+    {
+        SmitsimaxRollout(state, iterations);
+        time_elapsed = T_DURATION(turn_start, T_NOW);
+        rollouts++;
+    }    
 
     ExecuteActions(state);
 }
@@ -739,9 +1012,9 @@ int main()
 
         uint32_t iterations = 0;
         uint32_t time_elapsed = 0;
-        while (time_elapsed < FIRST_TURN_MCS)
+        while (time_elapsed < FIRST_TURN_DISP_MCS)
         {
-            uint64_t alloc_time = min(FIRST_TURN_MCS, FIRST_TURN_MCS-time_elapsed);
+            uint64_t alloc_time = min(DISP_ROLLOUT_MCS, FIRST_TURN_DISP_MCS-time_elapsed);
             DisputeCalculation(single_state, alloc_time, iterations);
             time_elapsed = T_DURATION(turn_start, T_NOW);
             ostringstream oss;
@@ -755,7 +1028,7 @@ int main()
         ToggleRemovedSnakes(cache_snakes);
     }
 
-    TurnExecution(actual_state);
+    TurnExecution(actual_state, FIRST_TURN_MCS);
 
     while (1)
     {
@@ -765,6 +1038,6 @@ int main()
             actual_state.turn = game_turn;
         }
         
-        TurnExecution(actual_state);
+        TurnExecution(actual_state, LIMIT_TURN_MCS);
     }
 }
