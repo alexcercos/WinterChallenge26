@@ -237,7 +237,7 @@ struct alignas(32) State
     template<bool mirror>
     void SimulateTurn(TurnInfo &info);
     template<typename ST>
-    void ReadTurnInputs(ST &stream, bool set_time=true);
+    void ReadTurnInputs(ST &stream, bool reset_disp, bool set_time=true);
 
     inline bool IsTerminal() const { return rival_snakes_left==0 || snakes_left==0 || powers_left==0 || turn >= MAX_TURNS; }
 };
@@ -565,7 +565,7 @@ bool Snake::ProcessInputs(string body_str)
 }
 
 template<typename ST>
-void State::ReadTurnInputs(ST &stream, bool set_time /*=true*/)
+void State::ReadTurnInputs(ST &stream, bool reset_disp, bool set_time /*=true*/)
 {
     memset(this, 0, sizeof(*this));
 
@@ -581,7 +581,7 @@ void State::ReadTurnInputs(ST &stream, bool set_time /*=true*/)
         stream >> x >> y; stream.ignore();
         power_bitmask[X_DISP + x] |= (1ULL << (y + Y_DISP));
         powers_list.push_back({X_DISP + x, y + Y_DISP});
-        if (RESET_DISPUTES)
+        if (reset_disp)
         {
             dispute_matrix[X_DISP+x][y+Y_DISP] = make_pair(0,0);
             dispute_insertions = 0;

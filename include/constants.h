@@ -57,7 +57,6 @@ constexpr float KILLS_SCORE = 6.0f; // Weight of snake killed
 constexpr float SNAKE_LENGTH_FACTOR = 0.03f; // Reduction factor of length^2 of snakes
 constexpr float MIN_DISPUTE_VALUE = 0.85f;
 constexpr float MAX_DISPUTE_VALUE = 2.5f;
-constexpr bool RESET_DISPUTES = false;
 constexpr float HEIGHT_BIAS = 0.0f;
 
 //Mutation
