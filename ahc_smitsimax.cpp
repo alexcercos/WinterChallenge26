@@ -39,7 +39,7 @@ constexpr int ADV_ITERATIONS = 100; //Total iterations in one rollout
 
 //Smitsimax
 constexpr bool TREE_REUSE   = true;
-constexpr int  UCB_MOVES    = 3;    //Moves to perform UCB
+constexpr float UCB_exp = 2.0f;
 
 //Weights for snake score evaluation
 constexpr float GLOBAL_SCORE_WEIGHT = 0.6f; 
@@ -80,11 +80,11 @@ constexpr int DECAY_LIMIT = 60; //Position of decay target value
 #pragma region constants
 //Non configurable constants
 
+constexpr int TREE_NODES = 84; // 4 + 16 + 64
 constexpr int TREE_DEPTH = 3;
 constexpr int ADV_ST_ITR = ADV_ITERATIONS / ADV_R_WDW_STEPS;
 
 //Checks
-static_assert(UCB_MOVES<=TREE_DEPTH);
 static_assert(LOCAL_HEURISTIC_WEIGHT>=0.0f);
 static_assert(ADV_ST_ITR>0);
 #pragma endregion
@@ -141,6 +141,31 @@ constexpr array<float, MAX_TURNS+1> generate_decay_table()
 // Guaranteed to be initialized at compile-time/load-time
 constinit const array<float, MAX_TURNS+1> DECAY_LOOKUP = generate_decay_table();
 
+constexpr size_t TOTAL_LOOKUP = 100000;
+
+constexpr array<float, TOTAL_LOOKUP> make_sqrt_ln_lookup()
+{
+    array<float, TOTAL_LOOKUP> arr{};
+
+    for (size_t i = 0; i < TOTAL_LOOKUP; i++)
+        arr[i] = sqrtf(logf(i+1));
+
+    return arr;
+}
+
+constexpr array<float, TOTAL_LOOKUP> make_inv_sqrt_lookup()
+{
+    array<float, TOTAL_LOOKUP> arr{};
+
+    for (size_t i = 0; i < TOTAL_LOOKUP; ++i)
+        arr[i] = 1.0 / sqrtf(i+1);
+    
+    return arr;
+}
+
+//Works live
+constinit array<float, TOTAL_LOOKUP> SQRT_LN_LOOKUP = make_sqrt_ln_lookup();
+constinit array<float, TOTAL_LOOKUP> INV_SQRT_LOOKUP = make_inv_sqrt_lookup();
 
 #pragma endregion
 
@@ -704,9 +729,9 @@ void AdversarialHeuristic(const State &st, const TurnInfo &info, bool is_player,
         }
         auto &snake = st.snakes[s+dff];
 
-       heuristics[s] = info.snake_heuristics[s+dff];
-       heuristics[s] += PowerDistance(st, snake.body.head_x, snake.body.head_y);
-       heuristics[s] += SNAKE_LENGTH_FACTOR * powf(snake.body.size, SNAKE_LENGTH_POW);
+        heuristics[s] = info.snake_heuristics[s+dff];
+        heuristics[s] += PowerDistance(st, snake.body.head_x, snake.body.head_y);
+        heuristics[s] += SNAKE_LENGTH_FACTOR * powf(snake.body.size, SNAKE_LENGTH_POW);
         
         total_h += heuristics[s];
     }
@@ -774,7 +799,7 @@ void EvaluateMovesAdversarial(State &eval_state, SnakeMutable (&pl_snakes)[MAX_P
         info.WEIGHT_die =  DIE_SCORE;
         info.WEIGHT_block = BLOCK_SCORE;
         
-        eval_state.SimulateTurn<true>(info);
+        eval_state.SimulateTurn<false>(info);
 
         float pl_heuristics[MAX_PLAYER_SNAKES];
         float rv_heuristics[MAX_PLAYER_SNAKES];
@@ -796,10 +821,9 @@ void EvaluateMovesAdversarial(State &eval_state, SnakeMutable (&pl_snakes)[MAX_P
 }
 
 //Return heuristic results for each snake
-void AdversarialRollout(const State &i_state, uint32_t &iterations)
+void AdversarialRollout(const State &i_state, uint32_t &iterations, 
+    SnakeMutable (&pl_snakes)[MAX_PLAYER_SNAKES], SnakeMutable (&rv_snakes)[MAX_PLAYER_SNAKES])
 {
-    SnakeMutable pl_snakes[MAX_PLAYER_SNAKES] = {};
-    SnakeMutable rv_snakes[MAX_PLAYER_SNAKES] = {};
     SetRandom(pl_snakes);
     SetRandom(rv_snakes);
 
@@ -807,11 +831,11 @@ void AdversarialRollout(const State &i_state, uint32_t &iterations)
     float prev_heuristics[MAX_PLAYER_SNAKES*2] = {};
 
     State eval_state = current_init_st; //Init heuristic
-    EvaluateMovesAdversarial(eval_state, pl_snakes, rv_snakes, UCB_MOVES, ADV_R_WDW_SIZE);
+    EvaluateMovesAdversarial(eval_state, pl_snakes, rv_snakes, TREE_DEPTH, ADV_R_WDW_SIZE);
 
     for (int rw_i=0; rw_i<ADV_R_WDW_STEPS; rw_i++)
     {
-        int start_move = UCB_MOVES + ADV_R_WDW_SIZE * rw_i / 2;
+        int start_move = TREE_DEPTH + ADV_R_WDW_SIZE * rw_i / 2;
         int last_move = ADV_R_WDW_SIZE + start_move;
 
         for (int it=0; it<ADV_ST_ITR; it++)
@@ -932,6 +956,142 @@ void AdversarialRollout(const State &i_state, uint32_t &iterations)
 
 #pragma region smitsimax
 
+//Nodes in fixed positions
+struct Node
+{
+    float score; //Score diff, map control?
+    uint32_t visits;
+};
+
+inline int node_first_child(int index) { return (index+1)*4; }
+inline int node_parent(int index) { return index/4-1; }
+
+uint32_t total_visits = 0;
+Node snake_trees[MAX_PLAYER_SNAKES*2][TREE_NODES];
+
+uint32_t UCBSelect(int last_orient, int first_child, uint32_t p_visits, Node (&tree)[TREE_NODES])
+{
+    uint32_t best_move = D_UP;
+    float best_ucb = -FLT_MAX;
+
+    for (int m=0; m<4; m++)
+    {
+        if (invalid_move(last_orient, m))
+            continue;
+        
+        if (tree[first_child+m].visits==0)
+        {
+            if ((best_ucb<FLT_MAX) || randMod(2))
+            {
+                best_move = m;
+                best_ucb = FLT_MAX;
+            }
+            //Unvisited
+            continue;
+        }
+
+        assert(p_visits<=TOTAL_LOOKUP);
+
+        float sq_ln_p = SQRT_LN_LOOKUP[p_visits-1];
+        float inv_sq_v = INV_SQRT_LOOKUP[tree[first_child+m].visits-1];
+
+        float curr_ucb = tree[first_child+m].score + UCB_exp * sq_ln_p * inv_sq_v;
+
+        if (curr_ucb > best_ucb)
+        {
+            best_ucb = curr_ucb;
+            best_move = m;
+        }
+    }
+    return best_move;
+}
+
+void AddResultToNodes(uint32_t child_node, float score, Node (&tree)[TREE_NODES])
+{
+    while (child_node>=0)
+    {
+        assert(child_node<TREE_NODES);
+        uint32_t t_visits = tree[child_node].visits;
+        tree[child_node].score = (tree[child_node].score * t_visits + score) / (t_visits+1);
+        tree[child_node].visits++;
+
+        child_node = node_parent(child_node);
+    }
+}
+
+void SmitsimaxRollout(const State &st, uint32_t &iterations)
+{
+    //Can go backwards
+    int selected_nodes[MAX_PLAYER_SNAKES*2] = {};
+    float prev_heuristics[MAX_PLAYER_SNAKES*2] = {};
+
+    State eval_st = st;
+
+    //Perform moves, compute heuristics
+    for (int t=0; t<TREE_DEPTH; t++)
+    {
+        for (int s=0; s<MAX_PLAYER_SNAKES*2; s++)
+        {
+            int m = UCBSelect(st.snakes[s].body.get_last_move(), selected_nodes[s], total_visits, snake_trees[s]);
+            eval_st.snakes[s].next_move = m;
+            selected_nodes[s] = node_first_child(selected_nodes[s]) + m;
+        }
+        //Perform move
+        TurnInfo info = {};
+        info.MAX_dispute = MAX_DISPUTE_VALUE;
+        info.MIN_dispute = MIN_DISPUTE_VALUE;
+        info.WEIGHT_loss = LOSSES_SCORE;
+        info.WEIGHT_eat =  EAT_SCORE;
+        info.WEIGHT_die =  DIE_SCORE;
+        info.WEIGHT_block = BLOCK_SCORE;
+        
+        eval_st.SimulateTurn<false>(info);
+        float pl_new_h[MAX_PLAYER_SNAKES];
+        float rv_new_h[MAX_PLAYER_SNAKES];
+        AdversarialHeuristic(eval_st, info, true, pl_new_h);
+        AdversarialHeuristic(eval_st, info, false, rv_new_h);
+
+        for (int s=0; s<SNAKES_PER_PLAYER; s++)
+        {
+            //Already weighted (global/local heuristic)
+            prev_heuristics[s+player_diff] += pl_new_h[s] * DECAY_LOOKUP[t];
+            prev_heuristics[s+rival_diff]  += rv_new_h[s] * DECAY_LOOKUP[t];
+        }
+
+        if (eval_st.IsTerminal())
+        {
+            for (int s=0; s<MAX_PLAYER_SNAKES*2; s++)
+                AddResultToNodes(selected_nodes[s], prev_heuristics[s], snake_trees[s]);
+            return;
+        }
+    }
+
+    //Rollout state (if not terminal)
+    SnakeMutable pl_snakes[MAX_PLAYER_SNAKES];
+    SnakeMutable rv_snakes[MAX_PLAYER_SNAKES];
+    AdversarialRollout(eval_st, iterations, pl_snakes, rv_snakes);
+
+    for (int s=0; s<SNAKES_PER_PLAYER; s++)
+    {
+        //Already weighted (global/local heuristic)
+        prev_heuristics[s+player_diff] += pl_snakes[s].heuristic;
+        prev_heuristics[s+rival_diff] +=  rv_snakes[s].heuristic;
+    }
+
+    //Add heuristic results to move matrix of each snake
+    for (int s=0; s<MAX_PLAYER_SNAKES*2; s++)
+    {
+        AddResultToNodes(selected_nodes[s], prev_heuristics[s], snake_trees[s]);
+    }
+
+}
+
+void UpdateTreeFromMove(Node (&tree)[TREE_NODES], int move)
+{
+    memcpy(&tree[0], &tree[4 + move * 4], sizeof(Node) * 4);
+    memcpy(&tree[4], &tree[20 + move * 16],sizeof(Node) * 16);
+    memset(&tree[20], 0, sizeof(Node) * 64);
+}
 
 #pragma endregion
 
@@ -988,7 +1148,6 @@ void TurnExecution(State &state, uint64_t time_limit)
     ExecuteActions(state);
 }
 
-
 #pragma endregion
 
 int main()
@@ -1036,6 +1195,16 @@ int main()
             game_turn++;
             actual_state.ReadTurnInputs(cin);
             actual_state.turn = game_turn;
+            if (TREE_REUSE)
+            {
+                for (int s=0; s<MAX_PLAYER_SNAKES*2; s++)
+                    UpdateTreeFromMove(snake_trees[s], actual_state.snakes[s].body.get_last_move());
+            }
+            else
+            {
+                //Clear all if no reuse
+                memset(snake_trees, 0, sizeof(snake_trees));
+            }
         }
         
         TurnExecution(actual_state, LIMIT_TURN_MCS);
