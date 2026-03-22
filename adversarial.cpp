@@ -88,15 +88,13 @@ int main()
     State single_state = actual_state;
     RemoveOpponentSnakes(single_state, true, cache_snakes);
 
-    //TODO optimize each power source, find "disputed", use difference in arrival times to bias heuristic
-
     uint32_t iterations = 0;
     while (T_DURATION(turn_start, T_NOW) < FIRST_TURN_MCS/2)
     {
         //Fill disputes implicitly
         OptimizeSinglePlayer<true>(single_state, player_moves, INITIAL_SINGLE_MCS, true, iterations);
     }
-    OptimizeSinglePlayer<true>(single_state, player_moves, FIRST_TURN_MCS/2, true, iterations);
+    OptimizeSinglePlayer<false>(single_state, player_moves, FIRST_TURN_MCS/2, true, iterations);
     oss << "[PDATA]["<<game_turn<<"] sp_heuristic = "<<fixed<<setprecision(3)<<player_moves.heuristic<<endl;
     oss << "[PDATA]["<<game_turn<<"] sp_iterations = "<<iterations<<endl;
     oss << "[PDATA]["<<game_turn<<"] sp_time = "<<T_DURATION(turn_start, T_NOW)<<endl;

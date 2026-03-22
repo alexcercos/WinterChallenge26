@@ -25,6 +25,7 @@ int dispute_insertions = 0;
 int dispute_player = 0;
 int dispute_rival = 0;
 
+//Return advantage over rival
 inline int16_t InsertDispute(int16_t x, int16_t y, int16_t turn, bool is_player)
 {
     auto [pl,rv] = dispute_matrix[x][y];
@@ -51,7 +52,7 @@ inline int16_t InsertDispute(int16_t x, int16_t y, int16_t turn, bool is_player)
     
     dispute_matrix[x][y] = make_pair(pl,rv);
 
-    return is_player ? (pl-rv) : (rv-pl);
+    return is_player ? (turn-rv) : (turn-pl);
 }
 
 #pragma region Snake

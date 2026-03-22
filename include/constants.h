@@ -55,10 +55,10 @@ constexpr float TERMINAL_SCORE = 100;
 constexpr float LOSSES_SCORE = 1.5f; // Weight of piece loss
 constexpr float KILLS_SCORE = 6.0f; // Weight of snake killed
 constexpr float SNAKE_LENGTH_FACTOR = 0.03f; // Reduction factor of length^2 of snakes
-constexpr float MIN_DISPUTE_VALUE = 0.8f;
-constexpr float MAX_DISPUTE_VALUE = 1.5f;
-constexpr bool RESET_DISPUTES = true;
-constexpr float HEIGHT_BIAS = 0.01f;
+constexpr float MIN_DISPUTE_VALUE = 0.85f;
+constexpr float MAX_DISPUTE_VALUE = 2.5f;
+constexpr bool RESET_DISPUTES = false;
+constexpr float HEIGHT_BIAS = 0.0f;
 
 //Mutation
 constexpr uint64_t MIN_MUTS = 1;
