@@ -369,11 +369,11 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
 }
 
 #pragma endregion
-#pragma region heuristic
+#pragma region disputes
 
 
 #pragma endregion
-#pragma region optimizer
+#pragma region adv. HC rollout
 
 
 #pragma endregion
@@ -444,7 +444,17 @@ int main()
         seed = time(NULL);
     }
 
-    { //TODO Optimize for disputes
+    { //Optimize for dispute calculation
+        uint64_t cache_snakes[GRID_SIZE];
+        RemoveOpponentSnakes(actual_state, true, cache_snakes);
+
+        uint32_t iterations = 0;
+        uint32_t time_elapsed = 0;
+        while (time_elapsed < FIRST_TURN_MCS)
+        {
+            time_elapsed = T_DURATION(turn_start, T_NOW);
+        }
+        ToggleRemovedSnakes(cache_snakes);
     }
 
     TurnExecution(actual_state);
