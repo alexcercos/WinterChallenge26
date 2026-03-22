@@ -9,21 +9,6 @@ using namespace std;
 
 constexpr float DISPUTE_K = 5.0f; //Divisive factor in exponent
 
-constexpr array<float, MAX_TURNS*2+1> generate_dispute_exp_table()
-{
-    array<float, MAX_TURNS*2+1> table{};
-
-    for (int t = 0; t < MAX_TURNS*2+1; ++t)
-    {
-        table[t] = expf(-(t-MAX_TURNS)/DISPUTE_K);
-    }
-    
-    return table;
-}
-
-// Guaranteed to be initialized at compile-time/load-time
-constinit const array<float, MAX_TURNS*2+1> DISPUTE_EXP_LOOKUP = generate_dispute_exp_table();
-
 
 //Move constants in deque for dependency
 
@@ -46,6 +31,22 @@ inline bool IsPlayerSnake(int id) { return (id>=SNAKES_PER_PLAYER) == PLAYER_ID;
 inline int16_t MirrorX(int16_t x) { return (WIDTH - 1 - (x-X_DISP)) + X_DISP; }
 
 uint64_t grid_columns[GRID_SIZE];
+
+
+constexpr array<float, MAX_TURNS*2+1> generate_dispute_exp_table()
+{
+    array<float, MAX_TURNS*2+1> table{};
+
+    for (int t = 0; t < MAX_TURNS*2+1; ++t)
+    {
+        table[t] = expf(-(t-MAX_TURNS)/DISPUTE_K);
+    }
+    
+    return table;
+}
+
+// Guaranteed to be initialized at compile-time/load-time
+constinit const array<float, MAX_TURNS*2+1> DISPUTE_EXP_LOOKUP = generate_dispute_exp_table();
 
 struct DisputeCell 
 {

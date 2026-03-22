@@ -8,6 +8,10 @@ using namespace std;
 using namespace std::chrono;
 // #define NDEBUG
 
+#ifndef NDEBUG
+    #define constinit
+#endif
+
 #pragma region configuration
 
 //Mutation weights
@@ -94,10 +98,6 @@ static_assert(ADV_ST_ITR>0);
 #include "include/state.h"
 
 #pragma region lookups
-
-#ifndef NDEBUG
-    #define constinit
-#endif
 
 //Move preference: each pair should be symmetrical
 uint32_t MOVE_PREF_LOOKUP[32][4] = 
@@ -561,27 +561,16 @@ void SinglePlayerHeuristic(const State &st, const TurnInfo &info, float (&heuris
 
 void EvaluateMovesSingle(State &eval_state, SnakeMutable (&pl_snakes)[MAX_PLAYER_SNAKES], int first_move, int total_moves)
 {
-    int current_item[MAX_PLAYER_SNAKES];
-    int ticks_left[MAX_PLAYER_SNAKES];
     for (int s=0; s<SNAKES_PER_PLAYER; s++)
-    {
-        current_item[s] = 0;
-        ticks_left[s] = pl_snakes[s].get_margin(0);
         pl_snakes[s].heuristic = 0;
-    }
 
     for (int m=0; m<total_moves; m++)
     {
         assert(m+first_move<=MAX_TURNS);
         for (int s=0; s<SNAKES_PER_PLAYER; s++)
         {
-            if (ticks_left[s] < 0)
-            {
-                current_item[s]++;
-                ticks_left[s] = pl_snakes[s].get_margin(current_item[s]);
-            }
-            SetMoveFromMutableItem(eval_state, s+player_diff, current_item[s], pl_snakes[s]);
-            ticks_left[s]--;
+            int item_p = pl_snakes[s].GetItemFromMoveTick(m);
+            SetMoveFromMutableItem(eval_state, s+player_diff, item_p, pl_snakes[s]);
         }
         TurnInfo info = {};
         info.MAX_dispute = INIT_MAX_DISPUTE_VALUE;
@@ -762,16 +751,9 @@ void AdversarialHeuristic(const State &st, const TurnInfo &info, bool is_player,
 void EvaluateMovesAdversarial(State &eval_state, SnakeMutable (&pl_snakes)[MAX_PLAYER_SNAKES],
     SnakeMutable (&rv_snakes)[MAX_PLAYER_SNAKES], int first_move, int total_moves)
 {
-    int current_item[MAX_PLAYER_SNAKES*2];
-    int ticks_left[MAX_PLAYER_SNAKES*2];
     for (int s=0; s<SNAKES_PER_PLAYER; s++)
     {
-        current_item[s+player_diff] = 0;
-        ticks_left[s+player_diff] = pl_snakes[s].get_margin(0);
         pl_snakes[s].heuristic = 0;
-
-        current_item[s+rival_diff] = 0;
-        ticks_left[s+rival_diff] = rv_snakes[s].get_margin(0);
         rv_snakes[s].heuristic = 0;
     }
 
@@ -780,20 +762,10 @@ void EvaluateMovesAdversarial(State &eval_state, SnakeMutable (&pl_snakes)[MAX_P
         assert(m+first_move<=MAX_TURNS); //Should reach terminal and break
         for (int s=0; s<SNAKES_PER_PLAYER; s++)
         {
-            if (ticks_left[s+player_diff] < 0)
-            {
-                current_item[s+player_diff]++;
-                ticks_left[s+player_diff] = pl_snakes[s].get_margin(current_item[s+player_diff]);
-            }
-            if (ticks_left[s+rival_diff] < 0)
-            {
-                current_item[s+rival_diff]++;
-                ticks_left[s+rival_diff] = rv_snakes[s].get_margin(current_item[s+rival_diff]);
-            }
-            SetMoveFromMutableItem(eval_state, s+player_diff, current_item[s+player_diff], pl_snakes[s]);
-            SetMoveFromMutableItem(eval_state, s+rival_diff, current_item[s+rival_diff], rv_snakes[s]);
-            ticks_left[s+player_diff]--;
-            ticks_left[s+rival_diff]--;
+            int item_p = pl_snakes[s].GetItemFromMoveTick(m);
+            int item_r = rv_snakes[s].GetItemFromMoveTick(m);
+            SetMoveFromMutableItem(eval_state, s+player_diff, item_p, pl_snakes[s]);
+            SetMoveFromMutableItem(eval_state, s+rival_diff, item_r, rv_snakes[s]);
         }
         TurnInfo info = {};
         info.MAX_dispute = MAX_DISPUTE_VALUE;
@@ -977,7 +949,7 @@ int UCBSelect(int last_orient, int first_child, Node (&tree)[TREE_NODES])
     int best_move = D_UP;
     float best_ucb = -FLT_MAX;
 
-    uint32_t p_visits = 0;
+    int32_t p_visits = 0;
     for (int m=0; m<4; m++) p_visits += tree[first_child+m].visits;
 
     for (int m=0; m<4; m++)
@@ -1041,7 +1013,8 @@ void SmitsimaxRollout(const State &st, uint32_t &iterations)
         {
             int m = UCBSelect(eval_st.snakes[s].body.get_last_move(), selected_nodes[s], snake_trees[s]);
             eval_st.snakes[s].next_move = m;
-            selected_nodes[s] = node_first_child(selected_nodes[s]) + m;
+            if (t<TREE_DEPTH-1) //Don't select last child
+                selected_nodes[s] = node_first_child(selected_nodes[s]) + m;
         }
         //Perform move
         TurnInfo info = {};
@@ -1199,7 +1172,6 @@ int main()
         ReadGrid(cin);
         ReadSnakeIds(cin);
 
-        State actual_state;
         actual_state.ReadTurnInputs(cin, false);
         
         seed = time(NULL);
@@ -1217,12 +1189,12 @@ int main()
             uint64_t alloc_time = min(DISP_ROLLOUT_MCS, FIRST_TURN_DISP_MCS-time_elapsed);
             DisputeCalculation(single_state, alloc_time, iterations);
             time_elapsed = T_DURATION(turn_start, T_NOW);
-            ostringstream oss;
-            oss << fixed<<setprecision(3);
-            oss << "[PDATA]["<<game_turn<<"] disp_iterations = "<<iterations<<endl;
-            oss << "[PDATA]["<<game_turn<<"] disp_time = "<<T_DURATION(turn_start, T_NOW)<<endl;
-            cerr<<oss.str()<<endl;
         }
+        ostringstream oss;
+        oss << fixed<<setprecision(3);
+        oss << "[PDATA]["<<game_turn<<"] disp_iterations = "<<iterations<<endl;
+        oss << "[PDATA]["<<game_turn<<"] disp_time = "<<T_DURATION(turn_start, T_NOW)<<endl;
+        cerr<<oss.str()<<endl;
         ToggleRemovedSnakes(cache_snakes);
     }
 
