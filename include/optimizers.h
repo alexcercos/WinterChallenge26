@@ -113,8 +113,12 @@ void AdversarialOptimization(const State &i_state, MutableList &player_list, Mut
             int mut_amount = randMod(current_max_mut-MIN_MUTS+1) + MIN_MUTS;
             eval_state = current_init_st;
 
+            bool check_player = player_list.heuristic < rival_list.heuristic;
+            if ((iterations&63)==0) check_player = true;
+            if ((iterations&63)==31) check_player = false;
+
             //Eval full sequence
-            if (player_list.heuristic < rival_list.heuristic)
+            if (check_player)
             {
                 MutateInitialOpt(current_init_st, true, own_candidate, mut_amount, last_move, start_move);
                 EvaluateMovesAdversarial(eval_state, own_candidate, riv_candidate, start_move, ADV_R_WDW_SIZE);

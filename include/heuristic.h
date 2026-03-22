@@ -267,8 +267,8 @@ void EvaluateMovesAdversarial(State &eval_state, MutableList &player_list, Mutab
         }
         TurnInfo info = {};
         eval_state.SimulateTurn<true>(info);
-        player_list.heuristic += AdversarialHeuristic(eval_state, info, true); // * ADV_DECAY_LOOKUP[m]; 
-        rival_list.heuristic += AdversarialHeuristic(eval_state, info, false); // * ADV_DECAY_LOOKUP[m];
+        player_list.heuristic += AdversarialHeuristic(eval_state, info, true) * ADV_DECAY_LOOKUP[m]; 
+        rival_list.heuristic += AdversarialHeuristic(eval_state, info, false) * ADV_DECAY_LOOKUP[m];
 
         if (eval_state.IsTerminal()) return;
     }

@@ -41,10 +41,10 @@ inline bool invalid_move(uint32_t prev_move, uint32_t move) { return (prev_move 
 inline bool out_of_bounds(int16_t x, int16_t y) { return (x<0 || x>=GRID_SIZE || y<0 || y>=GRID_SIZE); }
 
 constexpr int INIT_R_WDW_SIZE = 10; //Amount of simulated turns each step
-constexpr int INIT_R_WDW_STEPS = 25; //Rolling window steps, with overlap (half)
+constexpr int INIT_R_WDW_STEPS = 15; //Rolling window steps, with overlap (half)
 constexpr int MAX_MLIST_ITEMS = INIT_R_WDW_SIZE/2 + INIT_R_WDW_SIZE*INIT_R_WDW_STEPS/2; //Maximum simulation moves
-constexpr int ADV_R_WDW_SIZE = 10; //Amount of simulated turns each step
-constexpr int ADV_R_WDW_STEPS = 2; //Rolling window steps, with overlap (half)
+constexpr int ADV_R_WDW_SIZE = 6; //Amount of simulated turns each step
+constexpr int ADV_R_WDW_STEPS = 4; //Rolling window steps, with overlap (half)
 constexpr int ADV_LIMIT_MOVES = ADV_R_WDW_SIZE/2 + ADV_R_WDW_SIZE*ADV_R_WDW_STEPS/2; //Maximum simulation moves
 constexpr int TOTAL_STATES = MAX_TURNS + 1; //Includes starting position
 
