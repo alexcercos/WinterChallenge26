@@ -82,7 +82,7 @@ constexpr float SNAKE_LENGTH_FACTOR = 0.05f; // Reduction factor of length^2 of 
 
 
 //Mutation
-constexpr int MAX_MLIST_ITEMS = max(INIT_LIMIT_MOVES, ADV_LIMIT_MOVES) + 5;
+constexpr int MAX_MLIST_ITEMS = max(INIT_LIMIT_MOVES, ADV_LIMIT_MOVES);
 constexpr uint64_t MIN_MUTS = 1;
 constexpr uint64_t MAX_MUTS = 12;
 constexpr uint64_t MAX_ADV_MUTS = 4;
@@ -105,7 +105,7 @@ constexpr int W_MUTATE_INSERT   =  0; // Insert random move
 constexpr int CMUT_MAXDRIFT = 5; //Maximum target drift in either direction
 constexpr int CMUT_POW_RANGE = 4; //Range to look for power targets
 
-constexpr float DISPUTE_K = 3.0f; 
+constexpr float DISPUTE_K = 2.5f; 
 //LOOKUPS
 
 //Distance masks for power sources
@@ -1909,6 +1909,8 @@ void OptimizeSinglePlayer(const State &i_state, MutableList &move_list,
                 curr_time = T_DURATION(turn_start, T_NOW);
                 uint64_t t_rem = win_time_limit - curr_time;
                 current_max_mut = MIN_MUTS + (MAX_MUTS - MIN_MUTS) * t_rem / window_duration;
+
+                if (curr_time-start_time > alloc_time) return;
             }
         }
 
@@ -2007,6 +2009,8 @@ void AdversarialOptimization(const State &i_state, MutableList &player_list, Mut
                 curr_time = T_DURATION(turn_start, T_NOW);
                 uint64_t t_rem = win_time_limit - curr_time;
                 current_max_mut = MIN_MUTS + (MAX_ADV_MUTS - MIN_MUTS) * t_rem / window_duration;
+
+                if (curr_time>time_limit) return;
             }
         }
 
@@ -2135,7 +2139,7 @@ int main()
             OptimizeSinglePlayer<false>(single_state, player_moves, alloc_time, true, iterations);
             ToggleRemovedSnakes(cache_snakes);
             time_elapsed = T_DURATION(turn_start, T_NOW);
-            if (time_elapsed >= NEXT_SINGLE_MCS) 
+            if (time_elapsed >= NEXT_DISPUTE_MCS) 
                 break;
             alloc_time = min(NEXT_SINGLE_MCS, NEXT_DISPUTE_MCS-time_elapsed);
             // Search optimal for rival
