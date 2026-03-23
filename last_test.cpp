@@ -16,12 +16,11 @@ using namespace std::chrono;
 int game_turn = 0;
 
 constexpr uint64_t FIRST_TURN_TOTAL_MCS = 990'000;
-constexpr uint64_t FIRST_TURN_DISPUTE_MCS = 940'000;
-constexpr uint64_t INITIAL_SINGLE_MCS = 10'000; //Time for single pass
+constexpr uint64_t FIRST_TURN_DISPUTE_MCS = 920'000;
+constexpr uint64_t INITIAL_SINGLE_MCS = 8'000; //Time for single pass
 
 constexpr uint64_t LIMIT_TURN_MCS = 43'000;
-constexpr uint64_t NEXT_DISPUTE_MCS = 20'000;
-constexpr uint64_t NEXT_SINGLE_MCS = 6'000; //Time for single pass
+constexpr uint64_t NEXT_SINGLE_MCS = 4'000; //Time for single pass
 
 
 constexpr int MAX_PLAYER_SNAKES = 4;
@@ -60,24 +59,24 @@ inline bool out_of_bounds(int16_t x, int16_t y) { return (x<0 || x>=GRID_SIZE ||
 
 constexpr float INIT_MIN_DISPUTE_VALUE = 0.05f;
 constexpr float INIT_MAX_DISPUTE_VALUE = 10.0f;
-constexpr float MIN_DISPUTE_VALUE = 0.2f;
-constexpr float MAX_DISPUTE_VALUE = 8.0f;
+constexpr float MIN_DISPUTE_VALUE = 0.5f;
+constexpr float MAX_DISPUTE_VALUE = 3.0f;
 
 //TODO test several configurations
 constexpr int INIT_R_WDW_SIZE = 10; //Amount of simulated turns each step
 constexpr int INIT_R_WDW_STEPS = 19; //Rolling window steps, with overlap (half)
 constexpr int INIT_LIMIT_MOVES = INIT_R_WDW_SIZE/2 + INIT_R_WDW_SIZE*INIT_R_WDW_STEPS/2; //Maximum simulation moves
 constexpr int ADV_R_WDW_SIZE = 10; //Amount of simulated turns each step
-constexpr int ADV_R_WDW_STEPS = 2; //Rolling window steps, with overlap (half)
+constexpr int ADV_R_WDW_STEPS = 5; //Rolling window steps, with overlap (half)
 constexpr int ADV_LIMIT_MOVES = ADV_R_WDW_SIZE/2 + ADV_R_WDW_SIZE*ADV_R_WDW_STEPS/2; //Maximum simulation moves
 constexpr int TOTAL_STATES = MAX_TURNS + 1; //Includes starting position
 
 constexpr float DECAY_TARGET = 0.001f; // The weight at max move
 constexpr int DECAY_LIMIT = 80;
 constexpr float TERMINAL_SCORE = 100; // Weight of terminal score (added to score)
-constexpr float EATS_SCORE = 2.0f; // Weight of eats
-constexpr float LOSSES_SCORE = 3.0f; // Weight of piece loss
-constexpr float KILLS_SCORE = 10.0f; // Weight of snake killed
+constexpr float EATS_SCORE = 2.0; // Weight of eats
+constexpr float LOSSES_SCORE = 1.5f; // Weight of piece loss
+constexpr float KILLS_SCORE = 6.0f; // Weight of snake killed
 constexpr float SNAKE_LENGTH_FACTOR = 0.05f; // Reduction factor of length^2 of snakes
 
 
@@ -105,7 +104,7 @@ constexpr int W_MUTATE_INSERT   =  0; // Insert random move
 constexpr int CMUT_MAXDRIFT = 5; //Maximum target drift in either direction
 constexpr int CMUT_POW_RANGE = 4; //Range to look for power targets
 
-constexpr float DISPUTE_K = 2.5f; 
+constexpr float DISPUTE_K = 1.5f; 
 //LOOKUPS
 
 //Distance masks for power sources
@@ -1721,15 +1720,15 @@ float AdversarialHeuristic(const State &st, const TurnInfo &info, const bool is_
     {
         score = st.score - st.rival_score
                 + info.player_eats * EATS_SCORE - info.rival_eats
-                + info.rival_losses - info.player_losses * LOSSES_SCORE
-                + info.rival_kills  - info.player_kills  * KILLS_SCORE;
+                + (info.rival_losses - info.player_losses) * LOSSES_SCORE
+                + (info.rival_kills  - info.player_kills)  * KILLS_SCORE;
     }
     else
     {
         score = st.rival_score - st.score
                 + info.rival_eats * EATS_SCORE - info.player_eats
-                + info.player_losses - info.rival_losses * LOSSES_SCORE
-                + info.player_kills  - info.rival_kills  * KILLS_SCORE;
+                + (info.player_losses - info.rival_losses) * LOSSES_SCORE
+                + (info.player_kills  - info.rival_kills)  * KILLS_SCORE;
     }
 
     int16_t dff = is_player ? player_diff : rival_diff;
@@ -1829,7 +1828,7 @@ void EvaluateMovesAdversarial(State &eval_state, MutableList &player_list, Mutab
             ticks_left[s+rival_diff]--;
         }
         TurnInfo info = {};
-        eval_state.SimulateTurn<true>(info);
+        eval_state.SimulateTurn<false>(info);
         player_list.heuristic += AdversarialHeuristic(eval_state, info, true) * ADV_DECAY_LOOKUP[m]; 
         rival_list.heuristic += AdversarialHeuristic(eval_state, info, false) * ADV_DECAY_LOOKUP[m]; 
     }
@@ -2037,7 +2036,7 @@ void AdversarialOptimization(const State &i_state, MutableList &player_list, Mut
                 }
             }
             TurnInfo info = {};
-            current_init_st.SimulateTurn<true>(info);
+            current_init_st.SimulateTurn<false>(info);
             
             ply_prev_heur += AdversarialHeuristic(current_init_st, info, true)  * ADV_DECAY_LOOKUP[m];
             riv_prev_heur += AdversarialHeuristic(current_init_st, info, false) * ADV_DECAY_LOOKUP[m];
@@ -2129,40 +2128,42 @@ int main()
 
         time_elapsed = 0;
         iterations = 0;
-        while (time_elapsed < NEXT_DISPUTE_MCS)
-        {
-            uint64_t alloc_time = min(NEXT_SINGLE_MCS, (NEXT_DISPUTE_MCS-time_elapsed)/2);
-            
-            // Search optimal for player
-            single_state = actual_state;
-            RemoveOpponentSnakes(single_state, true, cache_snakes);
-            OptimizeSinglePlayer<false>(single_state, player_moves, alloc_time, true, iterations);
-            ToggleRemovedSnakes(cache_snakes);
-            time_elapsed = T_DURATION(turn_start, T_NOW);
-            if (time_elapsed >= NEXT_DISPUTE_MCS) 
-                break;
-            alloc_time = min(NEXT_SINGLE_MCS, NEXT_DISPUTE_MCS-time_elapsed);
-            // Search optimal for rival
-            single_state = actual_state;
-            RemoveOpponentSnakes(single_state, false, cache_snakes);
-            OptimizeSinglePlayer<false>(single_state, rival_moves, alloc_time, false, iterations);
-            ToggleRemovedSnakes(cache_snakes);
-            time_elapsed = T_DURATION(turn_start, T_NOW);
-            // cerr <<"RUN: "<<time_elapsed<<endl;
-        }
-        cerr<<"TOP: "<<T_DURATION(turn_start, T_NOW)<<" / "<<iterations<<endl;
+
+
+        // Search optimal for player
+        single_state = actual_state;
+        RemoveOpponentSnakes(single_state, true, cache_snakes);
+        OptimizeSinglePlayer<false>(single_state, player_moves, NEXT_SINGLE_MCS, true, iterations);
+        oss.str("");
+        oss << "[PDATA]["<<game_turn<<"] sp_heuristic = "<<fixed<<setprecision(3)<<player_moves.heuristic<<endl;
+        oss << "[PDATA]["<<game_turn<<"] sp_iterations = "<<iterations<<endl;
+        oss << "[PDATA]["<<game_turn<<"] sp_time = "<<T_DURATION(turn_start, T_NOW)<<endl;
+        cerr<<oss.str()<<endl;
+        ToggleRemovedSnakes(cache_snakes);
+
+        // Search optimal for rival
+        single_state = actual_state;
+        iterations = 0;
+        RemoveOpponentSnakes(single_state, false, cache_snakes);
+        OptimizeSinglePlayer<false>(single_state, rival_moves, NEXT_SINGLE_MCS, false, iterations);
+        oss.str("");
+        oss << "[PDATA]["<<game_turn<<"] sr_heuristic = "<<fixed<<setprecision(3)<<rival_moves.heuristic<<endl;
+        oss << "[PDATA]["<<game_turn<<"] sr_iterations = "<<iterations<<endl;
+        oss << "[PDATA]["<<game_turn<<"] sr_time = "<<T_DURATION(turn_start, T_NOW)<<endl;
+        cerr<<oss.str()<<endl;
+        ToggleRemovedSnakes(cache_snakes);
+        time_elapsed = T_DURATION(turn_start, T_NOW);
 
         iterations = 0;
         AdversarialOptimization(actual_state, player_moves, rival_moves, LIMIT_TURN_MCS, iterations);
-        // oss.str("");
-        // oss << "[PDATA]["<<game_turn<<"] ply_heur = "<<fixed<<setprecision(3)<<player_moves.heuristic<<endl;
-        // oss << "[PDATA]["<<game_turn<<"] riv_heur = "<<fixed<<setprecision(3)<<rival_moves.heuristic<<endl;
-        // oss << "[PDATA]["<<game_turn<<"] a_iterations = "<<iterations<<endl;
-        // oss << "[PDATA]["<<game_turn<<"] a_time = "<<T_DURATION(turn_start, T_NOW)<<endl;
-        // oss << "[PDATA]["<<game_turn<<"] disputes = "<<dispute_insertions<<endl;
-        // oss << "[PDATA]["<<game_turn<<"] disp_ratio = "<<dispute_ratio;
-        // cerr<<oss.str()<<endl;
-        cerr<<"TAO: "<<T_DURATION(turn_start, T_NOW)<<" / "<<iterations<<endl;
+        oss.str("");
+        oss << "[PDATA]["<<game_turn<<"] ply_heur = "<<fixed<<setprecision(3)<<player_moves.heuristic<<endl;
+        oss << "[PDATA]["<<game_turn<<"] riv_heur = "<<fixed<<setprecision(3)<<rival_moves.heuristic<<endl;
+        oss << "[PDATA]["<<game_turn<<"] a_iterations = "<<iterations<<endl;
+        oss << "[PDATA]["<<game_turn<<"] a_time = "<<T_DURATION(turn_start, T_NOW)<<endl;
+        oss << "[PDATA]["<<game_turn<<"] disputes = "<<dispute_insertions<<endl;
+        oss << "[PDATA]["<<game_turn<<"] disp_ratio = "<<dispute_ratio;
+        cerr<<oss.str()<<endl;
 
         ExecuteActions(actual_state, player_moves);
     }
