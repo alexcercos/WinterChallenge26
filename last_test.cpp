@@ -6,7 +6,7 @@
 
 using namespace std;
 using namespace std::chrono;
-// #define NDEBUG
+#define NDEBUG
 
 
 #ifndef NDEBUG
@@ -20,8 +20,8 @@ constexpr uint64_t FIRST_TURN_DISPUTE_MCS = 940'000;
 constexpr uint64_t INITIAL_SINGLE_MCS = 10'000; //Time for single pass
 
 constexpr uint64_t LIMIT_TURN_MCS = 43'000;
-constexpr uint64_t NEXT_DISPUTE_MCS = 30'000;
-constexpr uint64_t NEXT_SINGLE_MCS = 5'000; //Time for single pass
+constexpr uint64_t NEXT_DISPUTE_MCS = 20'000;
+constexpr uint64_t NEXT_SINGLE_MCS = 7'000; //Time for single pass
 
 
 constexpr int MAX_PLAYER_SNAKES = 4;
@@ -58,47 +58,49 @@ inline uint64_t calc_move(int dx, int dy)
 inline bool invalid_move(uint32_t prev_move, uint32_t move) { return (prev_move ^ move) == 1U; }
 inline bool out_of_bounds(int16_t x, int16_t y) { return (x<0 || x>=GRID_SIZE || y<0 || y>=GRID_SIZE); }
 
-constexpr float INIT_MIN_DISPUTE_VALUE = 0.2f;
+constexpr float INIT_MIN_DISPUTE_VALUE = 0.05f;
 constexpr float INIT_MAX_DISPUTE_VALUE = 10.0f;
-constexpr float MIN_DISPUTE_VALUE = 0.6f;
-constexpr float MAX_DISPUTE_VALUE = 4.0f;
+constexpr float MIN_DISPUTE_VALUE = 0.2f;
+constexpr float MAX_DISPUTE_VALUE = 8.0f;
 
 //TODO test several configurations
 constexpr int INIT_R_WDW_SIZE = 10; //Amount of simulated turns each step
-constexpr int INIT_R_WDW_STEPS = 21; //Rolling window steps, with overlap (half)
+constexpr int INIT_R_WDW_STEPS = 19; //Rolling window steps, with overlap (half)
 constexpr int INIT_LIMIT_MOVES = INIT_R_WDW_SIZE/2 + INIT_R_WDW_SIZE*INIT_R_WDW_STEPS/2; //Maximum simulation moves
-constexpr int ADV_R_WDW_SIZE = 6; //Amount of simulated turns each step
-constexpr int ADV_R_WDW_STEPS = 5; //Rolling window steps, with overlap (half)
+constexpr int ADV_R_WDW_SIZE = 10; //Amount of simulated turns each step
+constexpr int ADV_R_WDW_STEPS = 2; //Rolling window steps, with overlap (half)
 constexpr int ADV_LIMIT_MOVES = ADV_R_WDW_SIZE/2 + ADV_R_WDW_SIZE*ADV_R_WDW_STEPS/2; //Maximum simulation moves
 constexpr int TOTAL_STATES = MAX_TURNS + 1; //Includes starting position
 
 constexpr float DECAY_TARGET = 0.001f; // The weight at max move
-constexpr float TERMINAL_SCORE = 50; // Weight of terminal score (added to score)
+constexpr int DECAY_LIMIT = 100;
+constexpr float TERMINAL_SCORE = 100; // Weight of terminal score (added to score)
 constexpr float EATS_SCORE = 2.0f; // Weight of eats
-constexpr float LOSSES_SCORE = 1.5f; // Weight of piece loss
-constexpr float KILLS_SCORE = 6.0f; // Weight of snake killed
-constexpr float SNAKE_LENGTH_FACTOR = 0.07f; // Reduction factor of length^2 of snakes
+constexpr float LOSSES_SCORE = 3.0f; // Weight of piece loss
+constexpr float KILLS_SCORE = 10.0f; // Weight of snake killed
+constexpr float SNAKE_LENGTH_FACTOR = 0.05f; // Reduction factor of length^2 of snakes
 
 
 //Mutation
 constexpr int MAX_MLIST_ITEMS = max(INIT_LIMIT_MOVES, ADV_LIMIT_MOVES);
 constexpr uint64_t MIN_MUTS = 1;
 constexpr uint64_t MAX_MUTS = 10;
+constexpr uint64_t MAX_ADV_MUTS = 4;
 
 constexpr int MUTATE_FIRST_PROB = 10; //Force mutate first index (all snakes)
 
 constexpr int W_MUTATE_TGT_PW   = 40; // Target close power source
-constexpr int W_MUTATE_TAIL     = 15; // Target other own snake tail
+constexpr int W_MUTATE_TAIL     = 20; // Target other own snake tail
 constexpr int W_MUTATE_DRIFT    = 12; // Shift target
 constexpr int W_MUTATE_DELETE   = 10; // Delete move
 constexpr int W_MUTATE_MARGIN   =  6; // Shift move margin
 constexpr int W_MUTATE_RANDOM   =  6; // Set random move
-constexpr int W_MUTATE_INTERP   =  6; // Insert interpolated move
-constexpr int W_MUTATE_SN_SOLID =  5; // Flip snake-as-solid bit
+constexpr int W_MUTATE_INTERP   =  8; // Insert interpolated move
+constexpr int W_MUTATE_SN_SOLID =  0; // Flip snake-as-solid bit
 constexpr int W_MUTATE_PREF     =  4; // Change move preference
 constexpr int W_MUTATE_PW_SOLID =  4; // Flip power-as-solid bit
 
-constexpr int W_MUTATE_INSERT   =  2; // Insert random move
+constexpr int W_MUTATE_INSERT   =  0; // Insert random move
 
 constexpr int CMUT_MAXDRIFT = 4; //Maximum target drift in either direction
 constexpr int CMUT_POW_RANGE = 4; //Range to look for power targets
@@ -115,7 +117,7 @@ constexpr uint64_t POW_DIST_MASKS[CMUT_POW_RANGE] =
     0x0014224100412214,
 };
 //Heuristic weights added by being close to target sources (<< score from eating)
-constexpr float POW_DIST_H_WEIGHT[CMUT_POW_RANGE] = { 0.03f, 
+constexpr float POW_DIST_H_WEIGHT[CMUT_POW_RANGE] = { 0.08f, 
     0.02f, 0.007f, 0.003f };
 
 
@@ -153,7 +155,7 @@ constexpr array<float, _LIMIT> generate_decay_table()
         // Formula: exp( (t / horizon) * ln(K) )
         // Result: When t=0, exp(0) = 1.0
         // Result: When t=horizon, exp(lnK) = K
-        table[t] = expf((static_cast<float>(t) / (_LIMIT-1)) * lnK);
+        table[t] = expf((static_cast<float>(t) / (DECAY_LIMIT-1)) * lnK);
     }
     
     return table;
@@ -716,6 +718,7 @@ void State::SimulateTurn(TurnInfo &info)
                 adv_factor = max(INIT_MIN_DISPUTE_VALUE, min(DISPUTE_EXP_LOOKUP[MAX_TURNS+advantage], INIT_MAX_DISPUTE_VALUE));
             else
                 adv_factor = max(MIN_DISPUTE_VALUE, min(DISPUTE_EXP_LOOKUP[MAX_TURNS+advantage], MAX_DISPUTE_VALUE));
+            if (advantage==0) adv_factor += MAX_DISPUTE_VALUE/2;
 
 
             if (is_player) info.player_eats += adv_factor;
@@ -1234,6 +1237,15 @@ void MutableList::MutateTargetPower(int snk, int idx, bool is_player, const Stat
     set_random(snk, idx); //Randomize params
     int real_snake_id = snk + (is_player ? player_diff : rival_diff);
 
+    if (randMod(100)<10)
+    {
+        //Select random
+        auto [x,y] = powers_list[randMod(powers_list.size())];
+        set_target_x(snk, idx, x);
+        set_target_y(snk, idx, y);
+        return;
+    }
+
     //Selection based on previous index target X
     int prev_x;
     if (idx == 0)
@@ -1443,7 +1455,7 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
     int32_t target_y = int32_t(move_list.get_target_y(ms_i, item_id));
     uint32_t move_type = move_list.get_move_type(ms_i, item_id);
     bool     pow_solid = move_list.get_power_solid(ms_i, item_id);
-    bool     snk_solid = move_list.get_snake_solid(ms_i, item_id);
+    bool     snk_solid = true; //move_list.get_snake_solid(ms_i, item_id);
     uint32_t target_snake = move_list.get_snake_id(ms_i, item_id);
     uint32_t next_move = move_list.get_move(ms_i, item_id);
     uint32_t preference = move_list.get_preference(ms_i, item_id);
@@ -1501,11 +1513,17 @@ void SetMoveFromMutableItem(State &state, const int snake_id, const int item_id,
             continue;
         if (PositionSolid(state, curr_x+DX[next_move], curr_y+DY[next_move], pow_solid, snk_solid))
         {
-            //Go towards tail in any case
-            if (move_type==MOVETYPE_TAIL && (curr_x+DX[next_move]==target_x) && (curr_y+DY[next_move]==target_y))
+            //Check if tail
+            if (snk_solid && (best_move<0))
             {
-                best_move = next_move;
-                break;
+                for (int s=0; s<MAX_PLAYER_SNAKES*2; s++)
+                {
+                    if (!state.IsSnakeAlive(s)) continue;
+                    int16_t tx = state.snakes[s].body.tail_x;
+                    int16_t ty = state.snakes[s].body.tail_y;
+                    if ((tx==curr_x+DX[next_move]) && (ty==curr_y+DY[next_move]))
+                        best_move = next_move;
+                }
             }
             continue;
         }
@@ -1693,16 +1711,16 @@ float AdversarialHeuristic(const State &st, const TurnInfo &info, const bool is_
     if (is_player)
     {
         score = st.score - st.rival_score
-                + (info.player_eats - info.rival_eats) * EATS_SCORE
-                + (info.rival_losses - info.player_losses) * LOSSES_SCORE
-                + (info.rival_kills  - info.player_kills)  * KILLS_SCORE;
+                + info.player_eats * EATS_SCORE - info.rival_eats
+                + info.rival_losses - info.player_losses * LOSSES_SCORE
+                + info.rival_kills  - info.player_kills  * KILLS_SCORE;
     }
     else
     {
         score = st.rival_score - st.score
-                + (info.rival_eats - info.player_eats) * EATS_SCORE
-                + (info.player_losses - info.rival_losses) * LOSSES_SCORE
-                + (info.player_kills  - info.rival_kills)  * KILLS_SCORE;
+                + info.rival_eats * EATS_SCORE - info.player_eats
+                + info.player_losses - info.rival_losses * LOSSES_SCORE
+                + info.player_kills  - info.rival_kills  * KILLS_SCORE;
     }
 
     int16_t dff = is_player ? player_diff : rival_diff;
@@ -1742,12 +1760,12 @@ float AdversarialHeuristic(const State &st, const TurnInfo &info, const bool is_
     }
 
     //Substract long opposing snakes
-    for (int s=0; s<SNAKES_PER_PLAYER; s++)
-    {
-        if (!st.IsSnakeAlive(s+rev_dff)) continue;
-        auto &snake = st.snakes[s+rev_dff];
-        score -= SNAKE_LENGTH_FACTOR * snake.body.size * snake.body.size;
-    }
+    // for (int s=0; s<SNAKES_PER_PLAYER; s++)
+    // {
+    //     if (!st.IsSnakeAlive(s+rev_dff)) continue;
+    //     auto &snake = st.snakes[s+rev_dff];
+    //     score -= SNAKE_LENGTH_FACTOR * snake.body.size * snake.body.size;
+    // }
 
     if (st.IsTerminal()) //Should make it end faster
     {
@@ -1877,7 +1895,7 @@ void OptimizeSinglePlayer(const State &i_state, MutableList &move_list,
             
 
             iterations++;
-            if ((iterations & 63) == 0) //Check each several
+            if ((iterations & 15) == 0) //Check each several
             {
                 curr_time = T_DURATION(turn_start, T_NOW);
                 uint64_t t_rem = win_time_limit - curr_time;
@@ -1933,7 +1951,7 @@ void AdversarialOptimization(const State &i_state, MutableList &player_list, Mut
 
         uint64_t win_time_limit = start_time + window_duration*(rw_i+1);
         uint64_t curr_time = T_DURATION(turn_start, T_NOW);
-        int current_max_mut = MAX_MUTS;
+        int current_max_mut = MAX_ADV_MUTS;
 
         while (curr_time < win_time_limit)
         {
@@ -1972,11 +1990,11 @@ void AdversarialOptimization(const State &i_state, MutableList &player_list, Mut
             }
 
             iterations++;
-            if ((iterations & 63) == 0) //Check each several
+            if ((iterations & 15) == 0) //Check each several
             {
                 curr_time = T_DURATION(turn_start, T_NOW);
                 uint64_t t_rem = win_time_limit - curr_time;
-                current_max_mut = MIN_MUTS + (MAX_MUTS - MIN_MUTS) * t_rem / window_duration;
+                current_max_mut = MIN_MUTS + (MAX_ADV_MUTS - MIN_MUTS) * t_rem / window_duration;
             }
         }
 
@@ -2098,7 +2116,8 @@ int main()
             RemoveOpponentSnakes(single_state, true, cache_snakes);
             OptimizeSinglePlayer<false>(single_state, player_moves, alloc_time, true, iterations);
             ToggleRemovedSnakes(cache_snakes);
-            
+            time_elapsed = T_DURATION(turn_start, T_NOW);
+            alloc_time = min(NEXT_SINGLE_MCS, NEXT_DISPUTE_MCS-time_elapsed);
             // Search optimal for rival
             single_state = actual_state;
             RemoveOpponentSnakes(single_state, false, cache_snakes);
@@ -2122,5 +2141,3 @@ int main()
         ExecuteActions(actual_state, player_moves);
     }
 }
-
-//TODO Two passes: find optimal route, then bias towards symmetrical (controled by rival)?
