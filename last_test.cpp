@@ -19,7 +19,7 @@ constexpr uint64_t FIRST_TURN_TOTAL_MCS = 990'000;
 constexpr uint64_t FIRST_TURN_DISPUTE_MCS = 940'000;
 constexpr uint64_t INITIAL_SINGLE_MCS = 10'000; //Time for single pass
 
-constexpr uint64_t LIMIT_TURN_MCS = 42'000;
+constexpr uint64_t LIMIT_TURN_MCS = 43'000;
 constexpr uint64_t NEXT_DISPUTE_MCS = 20'000;
 constexpr uint64_t NEXT_SINGLE_MCS = 6'000; //Time for single pass
 
@@ -492,20 +492,29 @@ void Snake::ToggleMaskFromGrid(uint64_t (&cols)[GRID_SIZE])
 
 #pragma region dispute
 
-constexpr array<float, MAX_TURNS*2+1> generate_dispute_exp_table()
-{
-    array<float, MAX_TURNS*2+1> table{};
 
+// constexpr array<float, MAX_TURNS*2+1> generate_dispute_exp_table()
+// {
+//     array<float, MAX_TURNS*2+1> table{};
+
+//     for (int t = 0; t < MAX_TURNS*2+1; ++t)
+//     {
+//         table[t] = expf(-(t-MAX_TURNS)/DISPUTE_K);
+//     }
+    
+//     return table;
+// }
+
+float DISPUTE_EXP_LOOKUP[MAX_TURNS*2+1];
+// Guaranteed to be initialized at compile-time/load-time
+
+void FillDisputeLookup()
+{
     for (int t = 0; t < MAX_TURNS*2+1; ++t)
     {
-        table[t] = expf(-(t-MAX_TURNS)/DISPUTE_K);
+        DISPUTE_EXP_LOOKUP[t] = expf(-(t-MAX_TURNS)/DISPUTE_K);
     }
-    
-    return table;
 }
-
-// Guaranteed to be initialized at compile-time/load-time
-constinit const array<float, MAX_TURNS*2+1> DISPUTE_EXP_LOOKUP = generate_dispute_exp_table();
 
 struct DisputeCell 
 {
@@ -1903,6 +1912,9 @@ void OptimizeSinglePlayer(const State &i_state, MutableList &move_list,
             }
         }
 
+        if (rw_i==INIT_R_WDW_STEPS-1)
+            return;
+
         //Finish rolling window, advance moves
         SplitListAtMove(move_list, start_move+INIT_R_WDW_SIZE/2);
         for (int m=start_move; m<start_move+INIT_R_WDW_SIZE/2; m++)
@@ -1998,6 +2010,9 @@ void AdversarialOptimization(const State &i_state, MutableList &player_list, Mut
             }
         }
 
+        if (rw_i==ADV_R_WDW_STEPS-1)
+            return;
+
         //Finish rolling window, advance moves
         SplitListAtMove(player_list, start_move+ADV_R_WDW_SIZE/2);
         SplitListAtMove(rival_list, start_move+ADV_R_WDW_SIZE/2);
@@ -2058,6 +2073,8 @@ int main()
 
     State actual_state;
     actual_state.ReadTurnInputs(cin, false);
+
+    FillDisputeLookup();
     
     seed = time(NULL);
     ostringstream oss;
