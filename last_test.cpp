@@ -6,10 +6,14 @@
 
 using namespace std;
 using namespace std::chrono;
-#define NDEBUG
+// #define NDEBUG
 
-//TODO remove
-// #define constinit constexpr
+
+#ifndef NDEBUG
+    #define constinit constexpr
+#endif
+
+int game_turn = 0;
 
 constexpr int MAX_PLAYER_SNAKES = 4;
 constexpr int MAX_WIDTH = 44; //Can go out of bounds though
@@ -44,6 +48,11 @@ inline uint64_t calc_move(int dx, int dy)
 
 inline bool invalid_move(uint32_t prev_move, uint32_t move) { return (prev_move ^ move) == 1U; }
 inline bool out_of_bounds(int16_t x, int16_t y) { return (x<0 || x>=GRID_SIZE || y<0 || y>=GRID_SIZE); }
+
+constexpr float INIT_MIN_DISPUTE_VALUE = 0.2f;
+constexpr float INIT_MAX_DISPUTE_VALUE = 10.0f;
+constexpr float MIN_DISPUTE_VALUE = 0.8f;
+constexpr float MAX_DISPUTE_VALUE = 2.5f;
 
 //TODO test several configurations
 constexpr int INIT_R_WDW_SIZE = 10; //Amount of simulated turns each step
@@ -85,6 +94,7 @@ constexpr int W_MUTATE_INSERT   =  2; // Insert random move
 constexpr int CMUT_MAXDRIFT = 4; //Maximum target drift in either direction
 constexpr int CMUT_POW_RANGE = 4; //Range to look for power targets
 
+constexpr float DISPUTE_K = 5.0f; 
 //LOOKUPS
 
 //Distance masks for power sources
@@ -96,7 +106,8 @@ constexpr uint64_t POW_DIST_MASKS[CMUT_POW_RANGE] =
     0x0014224100412214,
 };
 //Heuristic weights added by being close to target sources (<< score from eating)
-constexpr float POW_DIST_H_WEIGHT[CMUT_POW_RANGE] = { 0.05f, 0.02f, 0.007f, 0.003f };
+constexpr float POW_DIST_H_WEIGHT[CMUT_POW_RANGE] = { 0.03f, 
+    0.02f, 0.007f, 0.003f };
 
 
 //Move preference: each pair should be symmetrical
@@ -357,6 +368,7 @@ int PLAYER_ID;
 int player_diff, rival_diff; //Offsets for ID
 
 inline bool IsPlayerSnake(int id) { return (id>=SNAKES_PER_PLAYER) == PLAYER_ID; }
+inline int16_t MirrorX(int16_t x) { return (WIDTH - 1 - (x-X_DISP)) + X_DISP; }
 
 uint64_t grid_columns[GRID_SIZE];
 
@@ -474,6 +486,78 @@ void Snake::ToggleMaskFromGrid(uint64_t (&cols)[GRID_SIZE])
 #pragma endregion
 
 #pragma region dispute
+
+constexpr array<float, MAX_TURNS*2+1> generate_dispute_exp_table()
+{
+    array<float, MAX_TURNS*2+1> table{};
+
+    for (int t = 0; t < MAX_TURNS*2+1; ++t)
+    {
+        table[t] = expf(-(t-MAX_TURNS)/DISPUTE_K);
+    }
+    
+    return table;
+}
+
+// Guaranteed to be initialized at compile-time/load-time
+constinit const array<float, MAX_TURNS*2+1> DISPUTE_EXP_LOOKUP = generate_dispute_exp_table();
+
+struct DisputeCell 
+{
+    int16_t pl_lowest, rv_lowest;
+    int16_t pl_set, rv_set;
+};
+
+DisputeCell dispute_matrix[GRID_SIZE][GRID_SIZE];
+vector<pair<int16_t,int16_t>> powers_list;
+
+int dispute_insertions = 0;
+int dispute_player = 0;
+int dispute_rival = 0;
+int dispute_ratio = 0; //Should stay at 0
+
+//Return advantage over rival
+inline int16_t InsertDispute(int16_t x, int16_t y, int16_t turn, bool is_player)
+{
+    DisputeCell c = dispute_matrix[x][y];
+
+    //Clear current
+    if (c.pl_lowest<c.rv_lowest) dispute_ratio--;
+    if (c.pl_lowest>c.rv_lowest) dispute_ratio++;
+
+    if (is_player)
+    {
+        if ((c.pl_lowest==0) || (turn < c.pl_lowest) || (game_turn > c.pl_set))
+        {
+            if ((c.pl_lowest==0) || (c.pl_lowest==MAX_TURNS)) 
+                dispute_player++;
+            c.pl_lowest = turn;
+            c.pl_set = game_turn;
+            dispute_insertions++;
+        }
+        if (c.rv_lowest==0) c.rv_lowest = MAX_TURNS;
+    }
+    else
+    {
+        if ((c.rv_lowest==0) || (turn < c.rv_lowest) || (game_turn > c.rv_set))
+        {
+            if ((c.rv_lowest==0) || (c.rv_lowest==MAX_TURNS)) 
+            dispute_rival++;
+            c.rv_lowest = turn;
+            c.rv_set = game_turn;
+            dispute_insertions++;
+        }
+        if (c.pl_lowest==0) c.pl_lowest = MAX_TURNS;
+    }
+
+    //ReAdd dispute ratio
+    if (c.pl_lowest<c.rv_lowest) dispute_ratio++;
+    if (c.pl_lowest>c.rv_lowest) dispute_ratio--;
+    
+    dispute_matrix[x][y] = c;
+
+    return is_player ? (turn-c.rv_lowest) : (turn-c.pl_lowest);
+}
 
 #pragma endregion
 
@@ -611,9 +695,28 @@ void State::SimulateTurn(TurnInfo &info)
             UpdateScore(s, 1);
 
             //Insert new item
-            eaten[s] = make_pair(x,y); 
-            if (IsPlayerSnake(s)) info.player_eats++; //TODO
-            else info.rival_eats++;
+            eaten[s] = make_pair(x,y);
+
+            //Insert to matrix
+            bool is_player = IsPlayerSnake(s);
+            int16_t advantage = InsertDispute(x, y, turn, is_player);
+            if (mirror)
+            {
+                InsertDispute(MirrorX(x), y, turn, !is_player);
+            }
+
+            //CAPPED (lower score with more advantage)
+            assert(MAX_TURNS+advantage >= 0);
+            assert(MAX_TURNS+advantage <= MAX_TURNS*2);
+            float adv_factor;
+            if (mirror)
+                adv_factor = max(INIT_MIN_DISPUTE_VALUE, min(DISPUTE_EXP_LOOKUP[MAX_TURNS+advantage], INIT_MAX_DISPUTE_VALUE));
+            else
+                adv_factor = max(MIN_DISPUTE_VALUE, min(DISPUTE_EXP_LOOKUP[MAX_TURNS+advantage], MAX_DISPUTE_VALUE));
+
+
+            if (is_player) info.player_eats += adv_factor;
+            else info.rival_eats += adv_factor;
         }
         else //Remove tail
         {
@@ -1534,12 +1637,13 @@ float PlayerSingleHeuristic(const State &st, const TurnInfo &info, bool is_playe
             mask |= (column_bits << (col * 8));
         }
 
-        for (int i=0; i<CMUT_POW_RANGE; i++)
-        {
-            //Add scores by distance
-            uint64_t hits = mask & POW_DIST_MASKS[i];
-            score += __builtin_popcountll(hits) * POW_DIST_H_WEIGHT[i];
-        }
+        score += __builtin_popcountll(mask) * POW_DIST_H_WEIGHT[0];
+        // for (int i=0; i<CMUT_POW_RANGE; i++)
+        // {
+        //     //Add scores by distance
+        //     uint64_t hits = mask & POW_DIST_MASKS[i];
+        //     score += __builtin_popcountll(hits) * POW_DIST_H_WEIGHT[i];
+        // }
 
         //Add length factor
         score += SNAKE_LENGTH_FACTOR * snake.body.size * snake.body.size;
@@ -1637,12 +1741,13 @@ float AdversarialHeuristic(const State &st, const TurnInfo &info, const bool is_
             mask |= (column_bits << (col * 8));
         }
 
-        for (int i=0; i<CMUT_POW_RANGE; i++)
-        {
-            //Add scores by distance
-            uint64_t hits = mask & POW_DIST_MASKS[i];
-            score += __builtin_popcountll(hits) * POW_DIST_H_WEIGHT[i];
-        }
+        score += __builtin_popcountll(mask) * POW_DIST_H_WEIGHT[0];
+        // for (int i=0; i<CMUT_POW_RANGE; i++)
+        // {
+        //     //Add scores by distance
+        //     uint64_t hits = mask & POW_DIST_MASKS[i];
+        //     score += __builtin_popcountll(hits) * POW_DIST_H_WEIGHT[i];
+        // }
         score += SNAKE_LENGTH_FACTOR * snake.body.size * snake.body.size;
     }
 
@@ -1947,8 +2052,6 @@ void ExecuteActions(State &current_state, MutableList &move_list)
 
 int main()
 {
-    int game_turn = 0;
-
     ReadGrid(cin);
     ReadSnakeIds(cin);
 
